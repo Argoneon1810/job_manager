@@ -64,9 +64,11 @@ sh .githooks/test_hooks.sh
 | ⑤ | 어디에 지원할지 견주기 | `weigh-career-options` |
 | | 커밋 메시지 규칙(사본) | `commit-changes` |
 | | ②의 말마디 대조가 따르는 리뷰 규약(사본의 일부) | `career-fresh-review` |
+| | LLM 위키 패턴을 따르는 일반적인 하는 법(사본의 일부) | `llm-wiki-maintainer` |
 
-스킬은 `.claude/skills/`(Claude Code)와 `.agents/skills/`(Antigravity)에 같은 것이 두 벌 있습니다. 위키의 일반적인 하는 법(`wiki-maintainer`)과 바깥 검색(`collect-sources`)은 넣지 않았고, 없으면 스킬이 그 단계를 건너뜁니다.
+스킬은 `.claude/skills/`(Claude Code)와 `.agents/skills/`(Antigravity)에 같은 것이 두 벌 있습니다. 바깥 검색(`collect-sources`)은 넣지 않았고, 없으면 스킬이 그 단계를 건너뜁니다.
 
-## 6. 출처
+## 6. 출처와 크레딧
 
-`career-fresh-review`의 규약은 Google의 `elephant-goldfish-model`(Apache License 2.0)을 바탕으로 각색한 글입니다. 자세한 것은 그 폴더의 `NOTICE.md`에 있습니다.
+- **이 하네스의 바탕인 "LLM Wiki" 패턴은 Andrej Karpathy의 아이디어입니다.** 원문: https://gist.github.com/karpathy/442a6bf555914893e9891c11519de94f. `llm-wiki-maintainer`는 그 패턴을 따르기 위한 하는 법과 우리말 해설이고, 원문은 옮기지 않고 주소로만 가리킵니다. 원문을 읽고 대조한 날과 그때 판의 해시는 그 폴더의 `NOTICE.md`에 있습니다.
+- `career-fresh-review`의 규약은 Google의 `elephant-goldfish-model`(Apache License 2.0)을 바탕으로 각색한 글입니다. 자세한 것은 그 폴더의 `NOTICE.md`에 있습니다.

@@ -1,6 +1,6 @@
 # job_manager 프로젝트 헌법 (`CLAUDE.md` = `AGENTS.md`)
 
-사용자의 커리어를 관리하고, 취직·이직을 필요할 때 부담 없이 하도록 돕는 보조역 하네스의 시발점이다. 이 프로젝트는 **하나의 LLM 위키**이고 이 글이 그 스키마다. 일반적인 하는 법은 전역 스킬 `wiki-maintainer`, 이 위키의 절차는 프로젝트 스킬에 있다. 전역 헌법에 있는 규칙은 되풀이하지 않는다.
+사용자의 커리어를 관리하고, 취직·이직을 필요할 때 부담 없이 하도록 돕는 보조역 하네스의 시발점이다. 이 프로젝트는 **하나의 LLM 위키**이고 이 글이 그 스키마다. 위키라는 아이디어는 Andrej Karpathy의 "LLM Wiki" 패턴(https://gist.github.com/karpathy/442a6bf555914893e9891c11519de94f)이고, 그것을 따르는 일반적인 하는 법은 프로젝트 스킬 `llm-wiki-maintainer`, 이 위키의 절차는 나머지 프로젝트 스킬에 있다. 전역 헌법에 있는 규칙은 되풀이하지 않는다.
 
 ## 1. 층과 자리
 
@@ -71,7 +71,7 @@ tailored/decisions/                고르고 정하기
 
 - 한 스킬의 일을 다른 스킬로 대신하지 않는다. 스킬을 만든 재료는 `docs/concepts/job-manager/wiki-outline.md` 3절과 `application-skill-seed.md`에 있다(만든 사람의 개인 브랜치에만 있다).
 - 스킬을 고치는 자리는 `.claude/skills/`이고 `.agents/skills/`는 같은 사본이다.
-- 하네스만 받아도 쓸 수 있게 전역 스킬의 사본 둘을 둔다: `commit-changes`(전부), `career-fresh-review`(전역 `review-changes`의 리뷰 규약만이라 이름을 바꿈). 원본이 바뀌어도 저절로 따라가지 않는다.
+- 하네스만 받아도 쓸 수 있게 전역 스킬의 사본 셋을 둔다: `commit-changes`(전부), `career-fresh-review`(전역 `review-changes`의 리뷰 규약만이라 이름을 바꿈), `llm-wiki-maintainer`(전역 `wiki-maintainer`에서 원문을 글자 그대로 옮긴 파일만 빼고 원작자와 원문 주소를 밝힘. 일부라 이름을 바꿈). 원본이 바뀌어도 저절로 따라가지 않는다.
 
 ## 4. 일하는 법
 
