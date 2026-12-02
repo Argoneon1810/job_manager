@@ -1,0 +1,25 @@
+#!/bin/sh
+# personal/ 브랜치가 아닌 곳(공개되는 껍데기)에 개인 기록이나 연락처의 꼴이 들어가는 것을 막는다.
+. "$(dirname "$0")/lib.sh"
+
+branch=$(git symbolic-ref --short -q HEAD)
+if is_personal_branch "$branch"; then
+    exit 0
+fi
+
+bad=$(git diff --cached --name-only --diff-filter=ACMR | personal_only)
+if [ -n "$bad" ]; then
+    echo "막음: '$branch'은 공개되는 쪽이라 개인 기록을 커밋하지 않는다." >&2
+    echo "$bad" | sed 's/^/  /' >&2
+    echo "기록은 personal/<이름> 브랜치에만 둔다(헌법 §1 브랜치)." >&2
+    exit 1
+fi
+
+leak=$(git diff --cached -U0 --diff-filter=ACMR | grep -E '^\+' | grep -vE '^\+\+\+ ' | private_lines)
+if [ -n "$leak" ]; then
+    echo "막음: '$branch'에 연락처나 식별번호의 꼴이 있다." >&2
+    echo "$leak" | sed 's/^/  /' >&2
+    echo "정말 개인정보가 아니면 그 줄에 'check-private: skip'을 적는다." >&2
+    exit 1
+fi
+exit 0

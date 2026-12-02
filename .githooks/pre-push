@@ -1,0 +1,35 @@
+#!/bin/sh
+# 개인 기록을 어디로도 올리지 않는다.
+# personal/ 브랜치, 그리고 올리려는 커밋이나 끝의 트리에 개인 기록의 경로가 있는 브랜치를 막는다.
+. "$(dirname "$0")/lib.sh"
+
+zero=0000000000000000000000000000000000000000
+status=0
+while read -r local_ref local_sha remote_ref remote_sha; do
+    case "$local_sha" in *[!0]*) ;; *) continue ;; esac   # 지우는 푸시는 보지 않는다
+
+    if is_personal_branch "$local_ref" || is_personal_branch "$remote_ref"; then
+        echo "막음: $local_ref 은(는) 개인 브랜치라 올리지 않는다." >&2
+        status=1
+        continue
+    fi
+
+    if [ "$remote_sha" = "$zero" ] || ! git cat-file -e "$remote_sha" 2>/dev/null; then
+        commits=$(git rev-list "$local_sha" --not --remotes)
+    else
+        commits=$(git rev-list "$remote_sha..$local_sha")
+    fi
+
+    bad=$(git ls-tree -r --name-only "$local_sha" | personal_only)
+    for c in $commits; do
+        bad="$bad
+$(git diff-tree --no-commit-id --name-only -r --root "$c" | personal_only)"
+    done
+    bad=$(echo "$bad" | sed '/^$/d' | sort -u)
+    if [ -n "$bad" ]; then
+        echo "막음: $local_ref 의 이력이나 트리에 개인 기록이 있다." >&2
+        echo "$bad" | head -20 | sed 's/^/  /' >&2
+        status=1
+    fi
+done
+exit $status
