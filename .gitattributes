@@ -1,0 +1,4 @@
+# 글은 어느 기기에서 받아도 LF로 둔다(헌법 §1). 훅은 CRLF면 sh가 돌리지 못한다.
+* text=auto eol=lf
+*.png binary
+*.jpg binary
