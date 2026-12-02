@@ -68,7 +68,12 @@ sh .githooks/test_hooks.sh
 
 스킬은 `.claude/skills/`(Claude Code)와 `.agents/skills/`(Antigravity)에 동일한 사본을 두 벌 유지합니다. 외부 웹 검색 스킬(`collect-sources`)은 이 저장소에 포함하지 않았으며, 해당 스킬이 없으면 외부 검색 단계를 건너뜁니다.
 
-## 6. 출처와 크레딧
+## 6. 알려진 한계와 향후 패치 과제
+
+- **특수 문서·이미지 포맷(`.hwp`, `.psd`, `.docx`/`.doc`, `.pptx`, `.zip` 등) 처리용 CLI 도구 체계 부재**: 현재 하네스는 `Python 3`와 에이전트 내장 읽기 도구(텍스트·마크다운·이미지·PDF)만 전제합니다. `.hwp`(예: `rhwp`)나 `.psd`(예: `photocraft`) 등 특수 포맷을 해독하는 외부 CLI 도구가 하네스 안에 제공되지 않으며, 이를 배치·탐지할 경로 규약, 호출 절차를 담은 스킬, 필수·선택 의존성 명세도 아직 정의되어 있지 않습니다. 현재는 사용자 개인 환경에 설치된 도구를 임시로 활용하거나 `못 읽은 것`으로 남겨야 하므로, 추후 도구 경로 규약·의존성 명세·전용 읽기 절차를 하네스에 패치해야 합니다.
+- **원본 폴더 검사 스크립트(`check_records.py`)의 보조 메타파일 필터링 한계**: `originals/`에 노트 앱 볼트(`.obsidian/` 플러그인·테마·폰트 등)나 오피스 임시 잠금 파일(`~$*`)이 함께 들어오면 현재 제외 목록(`Thumbs.db`, `desktop.ini`, `.DS_Store`, `.gitkeep`)에 걸리지 않아 모두 미처리 원본 경고로 보고됩니다. 추후 제외 규칙과 볼트 단위 취급 기준을 보완해야 합니다.
+
+## 7. 출처와 크레딧
 
 - **이 하네스의 바탕인 "LLM Wiki" 패턴은 Andrej Karpathy의 아이디어입니다.** 원문: https://gist.github.com/karpathy/442a6bf555914893e9891c11519de94f. `llm-wiki-maintainer`는 그 패턴의 일반 운영 절차와 한국어 해설만 담고 있으며, 원문 전문은 옮기지 않고 링크로만 연결합니다. 원문을 확인·대조한 날짜와 당시 판의 해시는 해당 폴더의 `NOTICE.md`에 있습니다.
 - `career-fresh-review`의 규약은 Google의 `elephant-goldfish-model`(Apache License 2.0)을 바탕으로 각색한 문서입니다. 자세한 내용은 해당 폴더의 `NOTICE.md`에 있습니다.
