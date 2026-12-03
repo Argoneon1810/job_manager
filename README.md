@@ -14,15 +14,15 @@
 | git (Windows는 Git Bash 함께 설치) | 기록 이력 관리 및 개인 기록의 외부 유출을 막는 git 훅 실행 |
 | Python 3 | 위키 무결성 검사(`check_records.py`) 및 내장 특수 포맷 해독(`tools/extract_source.py` — `.hwpx`, `.docx`, `.pptx`, `.zip` 2단 중첩 포함, `.mht`/`.mhtml`) 실행 |
 
-**선택 외부 CLI 도구(없어도 기본 포맷은 그대로 동작합니다):**
+**선택 외부 도구(없어도 기본 포맷은 그대로 동작합니다):**
 
-| 도구 | 지원 포맷 | 환경 변수 재정의 | 미설치 시 동작 |
+| 도구 | 지원 포맷 | 환경 변수 재정의 | 미설치 시 동작 및 참고 |
 |---|---|---|---|
-| `rhwp` 또는 `auto-hwp` | `.hwp`, `.hwpx`(레이아웃 PDF) | `JOB_MANAGER_RHWP`, `JOB_MANAGER_AUTO_HWP` | `.hwpx`는 Python 내장 파서로 자동 폴백, `.hwp`는 `못 읽은 것` 기록 + PDF 수동 변환 안내 |
-| `photocraft-cli` | `.psd`(레이어 JSON + PNG) | `JOB_MANAGER_PHOTOCRAFT_CLI` | `못 읽은 것` 기록 + PNG 수동 내보내기 안내 |
-| `soffice` (LibreOffice) | 구형 `.doc`(PDF 변환) | `JOB_MANAGER_SOFFICE` | `못 읽은 것` 기록 + `.docx`/`.pdf` 수동 저장 안내 |
+| `rhwp`, `auto-hwp`, 또는 `rhwp-python` | `.hwp`, `.hwpx`(레이아웃 PDF) | `JOB_MANAGER_RHWP`, `JOB_MANAGER_AUTO_HWP` (`rhwp-python`은 모듈 자동 탐지) | `rhwp` PDF 출력은 `--features native-skia` 빌드 필요. Rust 미설치 환경에서는 비공식 PyO3 바인딩 `pip install rhwp-python` 선택 사용 가능. `.hwpx`는 내장 파서 자동 폴백, `.hwp`는 `못 읽은 것` 기록 + 설치/PDF 수동 변환 안내 |
+| `photocraft-cli` | `.psd`(레이어 JSON + PNG) | `JOB_MANAGER_PHOTOCRAFT_CLI` | Windows `%PROGRAMFILES%\PhotoCraft\`·macOS 앱 번들 자동 탐지. 미설치 시 `못 읽은 것` 기록 + PNG 수동 내보내기 안내 |
+| `wordcraft-cli` 또는 `soffice` (LibreOffice) | 구형 `.doc`(`wordcraft-cli` 1순위 텍스트·PDF, `soffice` 폴백 PDF) | `JOB_MANAGER_WORDCRAFT_CLI`, `JOB_MANAGER_SOFFICE` | Windows `%PROGRAMFILES%\WordCraft\`·LibreOffice·macOS 앱 번들 자동 탐지. 미설치 시 `못 읽은 것` 기록 + `.docx`/`.pdf` 수동 저장 안내 |
 
-외부 CLI는 `환경 변수 → PATH → OS 표준 설치 위치(Windows/macOS LibreOffice, ~/.cargo/bin)` 순서로 자동 탐지하며, 현재 기기의 준비 상태는 `python -X utf8 tools/extract_source.py doctor`로 확인할 수 있습니다.
+외부 도구는 `환경 변수 → PATH → OS 표준 설치 위치(Windows %PROGRAMFILES% PhotoCraft/WordCraft/LibreOffice, macOS 앱 번들, ~/.cargo/bin) / 선택 Python 모듈` 순서로 자동 탐지하며, 현재 기기의 준비 상태는 `python -X utf8 tools/extract_source.py doctor`로 확인할 수 있습니다.
 
 ## 2. 처음 설정하기
 
@@ -81,7 +81,7 @@ sh .githooks/test_hooks.sh
 ## 6. 알려진 한계와 향후 패치 과제
 
 - **Notion 페이지 직접 수집 미포함 (향후 통합 예정)**: Notion 페이지 내용을 수정 없이(읽기 전용) Notion MCP 없이 직접 수집하는 기능은 별도 읽기 전용 수집 스킬이 완성된 뒤 통합할 예정입니다. 그전까지는 Notion에서 `Markdown & CSV`로 내보낸 `.zip`(2단 중첩 `.zip` 포함)·`.md`·`.pdf` 파일을 `originals/`에 넣어 `tools/extract_source.py`로 처리할 수 있습니다.
-- **선택 외부 CLI 미설치 환경의 바이너리 포맷 제약**: `.hwp`, `.psd`, 구형 `.doc`의 자동 해독은 위 §1의 선택 외부 CLI(`rhwp`/`auto-hwp`, `photocraft-cli`, `soffice`) 설치를 전제합니다. 미설치 기기에서는 추측·날조 없이 `못 읽은 것`으로 기록하고 PDF/PNG 수동 변환 대안을 안내합니다.
+- **선택 외부 도구 미설치 환경의 바이너리 포맷 제약**: `.hwp`, `.psd`, 구형 `.doc`의 자동 해독은 위 §1의 선택 외부 도구(`rhwp`/`auto-hwp`/`rhwp-python`, `photocraft-cli`, `wordcraft-cli`/`soffice`) 설치를 전제합니다. 무승인 자동 설치는 하지 않으며, 미설치 기기에서는 추측·날조 없이 `못 읽은 것` 기록 후 수동 변환 대안을 안내하거나 사용자 명시 승인 시 설치 후 재추출합니다.
 - **이미지 OCR 미내장**: 스캔 이미지나 `.psd` 미리보기 `.png`의 글자 인식은 에이전트 내장 시각 읽기 도구에 맡기며 별도 OCR 엔진을 동봉하지 않습니다.
 
 ## 7. 출처와 크레딧
