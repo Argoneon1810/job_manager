@@ -28,7 +28,7 @@ STREAM_CHUNK_BYTES = 65536
 VALID_ARTIFACT_KINDS = frozenset(
     {"text", "pdf", "json", "image", "html", "manifest", "directory"}
 )
-VALID_TOOL_SOURCES = frozenset({"env", "path", "standard", None})
+VALID_TOOL_SOURCES = frozenset({"env", "path", "standard", "python", None})
 
 
 class BoundaryError(Exception):

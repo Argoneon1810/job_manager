@@ -61,6 +61,7 @@ def _run_cli(argv: list[str], env_patch: dict[str, str | None] | None = None) ->
         "JOB_MANAGER_RHWP": "",
         "JOB_MANAGER_AUTO_HWP": "",
         "JOB_MANAGER_PHOTOCRAFT_CLI": "",
+        "JOB_MANAGER_WORDCRAFT_CLI": "",
         "JOB_MANAGER_SOFFICE": "",
     }
     if env_patch:
@@ -148,7 +149,9 @@ class ExtractSourceTests(unittest.TestCase):
         with zipfile.ZipFile(hwpx, "w") as zf:
             zf.writestr("Contents/section0.xml", sec)
 
-        with mock.patch("shutil.which", return_value=None), mock.patch("format_extractors.tool_locator._standard_candidates", return_value=[]):
+        with mock.patch("shutil.which", return_value=None), \
+             mock.patch("format_extractors.tool_locator._standard_candidates", return_value=[]), \
+             mock.patch("format_extractors.tool_locator._find_python_module", return_value=None):
             code, out = _run_cli(["extract", str(hwpx), "--mode", "both", "--json"])
         self.assertEqual(code, EXIT_OK)
         data = json.loads(out)
@@ -461,7 +464,9 @@ else:
         self.assertTrue(any("폴백" in w for w in data["warnings"]))
 
         before = set(contracts.find_stale_temp_dirs(es.REPO_ROOT))
-        with mock.patch("shutil.which", return_value=None), mock.patch("format_extractors.tool_locator._standard_candidates", return_value=[]):
+        with mock.patch("shutil.which", return_value=None), \
+             mock.patch("format_extractors.tool_locator._standard_candidates", return_value=[]), \
+             mock.patch("format_extractors.tool_locator._find_python_module", return_value=None):
             code, out = _run_cli(["extract", str(hwpx), "--mode", "visual", "--json"])
         after = set(contracts.find_stale_temp_dirs(es.REPO_ROOT))
         self.assertEqual(code, EXIT_MISSING_TOOL)
@@ -506,10 +511,12 @@ inp = pathlib.Path(sys.argv[-1])
 (outdir / (inp.stem + ".pdf")).write_bytes(b"%PDF")
 """,
         )
-        code, out = _run_cli(
-            ["extract", str(doc), "--mode", "text", "--json"],
-            {"JOB_MANAGER_SOFFICE": str(good)},
-        )
+        with mock.patch("shutil.which", return_value=None), \
+             mock.patch("format_extractors.tool_locator._standard_candidates", return_value=[]):
+            code, out = _run_cli(
+                ["extract", str(doc), "--mode", "text", "--json"],
+                {"JOB_MANAGER_SOFFICE": str(good)},
+            )
         self.assertEqual(code, EXIT_OK)
         data = json.loads(out)
         self._track(data)
@@ -517,17 +524,21 @@ inp = pathlib.Path(sys.argv[-1])
         self.assertTrue(any("PDF 변환만 지원" in w for w in data["warnings"]))
 
         silent_fail = _make_stub(self._work, "soffice_empty", "import sys; sys.exit(0)\n")
-        code, out = _run_cli(
-            ["extract", str(doc), "--json"],
-            {"JOB_MANAGER_SOFFICE": str(silent_fail)},
-        )
+        with mock.patch("shutil.which", return_value=None), \
+             mock.patch("format_extractors.tool_locator._standard_candidates", return_value=[]):
+            code, out = _run_cli(
+                ["extract", str(doc), "--json"],
+                {"JOB_MANAGER_SOFFICE": str(silent_fail)},
+            )
         self.assertEqual(code, EXIT_ERROR)
         self.assertIsNone(json.loads(out)["out_dir"])
 
     def test_missing_tool_exit_3_and_timeout_exit_1(self) -> None:
         hwp = self._work / "none.hwp"
         hwp.write_bytes(b"HWP")
-        with mock.patch("shutil.which", return_value=None), mock.patch("format_extractors.tool_locator._standard_candidates", return_value=[]):
+        with mock.patch("shutil.which", return_value=None), \
+             mock.patch("format_extractors.tool_locator._standard_candidates", return_value=[]), \
+             mock.patch("format_extractors.tool_locator._find_python_module", return_value=None):
             code, out = _run_cli(["extract", str(hwp), "--json"])
         self.assertEqual(code, EXIT_MISSING_TOOL)
         data = json.loads(out)
@@ -647,7 +658,9 @@ inp = pathlib.Path(sys.argv[-1])
         hwp = self._work / "err.hwp"
         hwp.write_bytes(b"HWP")
         bad_auto = _make_stub(self._work, "bad_auto", "import sys; sys.stderr.write('unsupported hwp'); sys.exit(1)\n")
-        with mock.patch("shutil.which", return_value=None), mock.patch("format_extractors.tool_locator._standard_candidates", return_value=[]):
+        with mock.patch("shutil.which", return_value=None), \
+             mock.patch("format_extractors.tool_locator._standard_candidates", return_value=[]), \
+             mock.patch("format_extractors.tool_locator._find_python_module", return_value=None):
             code, out = _run_cli(["extract", str(hwp), "--json"], {"JOB_MANAGER_AUTO_HWP": str(bad_auto)})
         self.assertEqual(code, EXIT_ERROR)
         data = json.loads(out)
@@ -723,6 +736,200 @@ inp = pathlib.Path(sys.argv[-1])
         self._created_temps.append(Path(data["out_dir"]))
         self.assertTrue(any("no-such-charset-999" in w for w in data["warnings"]))
         self.assertIn("Fallback body text", Path(data["artifacts"][0]["path"]).read_text(encoding="utf-8"))
+
+    def test_standard_candidates_detect_photocraft_and_wordcraft_in_programfiles(self) -> None:
+        fake_pf = self._work / "ProgramFilesFake"
+        pc_dir = fake_pf / "PhotoCraft"
+        wc_dir = fake_pf / "WordCraft"
+        pc_dir.mkdir(parents=True)
+        wc_dir.mkdir(parents=True)
+        suffix = ".exe" if os.name == "nt" else ""
+        pc_bin = pc_dir / f"photocraft-cli{suffix}"
+        wc_bin = wc_dir / f"wordcraft-cli{suffix}"
+        pc_bin.write_text("bin", encoding="utf-8")
+        wc_bin.write_text("bin", encoding="utf-8")
+
+        with mock.patch("os.name", "nt"), \
+             mock.patch("shutil.which", return_value=None), \
+             mock.patch.dict(
+                 os.environ,
+                 {
+                     "JOB_MANAGER_PHOTOCRAFT_CLI": "",
+                     "JOB_MANAGER_WORDCRAFT_CLI": "",
+                     "PROGRAMFILES": str(fake_pf),
+                     "PROGRAMFILES(X86)": "",
+                 },
+                 clear=False,
+             ):
+            # On POSIX hosts Path.is_file() works with fake_pf too, while os.name="nt" exercises Windows branch
+            loc = ToolLocator()
+            st_pc = loc.find("photocraft-cli")
+            st_wc = loc.find("wordcraft-cli")
+            if os.name == "nt":
+                self.assertTrue(st_pc.available)
+                self.assertEqual(st_pc.source, "standard")
+                self.assertEqual(st_pc.path, str(pc_bin.resolve()))
+                self.assertTrue(st_wc.available)
+                self.assertEqual(st_wc.source, "standard")
+                self.assertEqual(st_wc.path, str(wc_bin.resolve()))
+
+    def test_wordcraft_cli_text_visual_both_and_partial_pdf_warning(self) -> None:
+        doc = self._work / "resume.doc"
+        doc.write_bytes(b"OLE2")
+        wc_ok = _make_stub(
+            self._work,
+            "wordcraft_ok",
+            """
+import pathlib, sys
+if sys.argv[1] == "text":
+    print("구형 워드 본문 추출 완료")
+elif sys.argv[1] == "convert":
+    pathlib.Path(sys.argv[3]).write_bytes(b"%PDF-1.4")
+""",
+        )
+        with mock.patch("shutil.which", return_value=None), \
+             mock.patch("format_extractors.tool_locator._standard_candidates", return_value=[]):
+            c_txt, o_txt = _run_cli(["extract", str(doc), "--mode", "auto", "--json"], {"JOB_MANAGER_WORDCRAFT_CLI": str(wc_ok)})
+            c_vis, o_vis = _run_cli(["extract", str(doc), "--mode", "visual", "--json"], {"JOB_MANAGER_WORDCRAFT_CLI": str(wc_ok)})
+            c_both, o_both = _run_cli(["extract", str(doc), "--mode", "both", "--json"], {"JOB_MANAGER_WORDCRAFT_CLI": str(wc_ok)})
+        self.assertEqual((c_txt, c_vis, c_both), (EXIT_OK, EXIT_OK, EXIT_OK))
+        d_txt, d_vis, d_both = json.loads(o_txt), json.loads(o_vis), json.loads(o_both)
+        for d in (d_txt, d_vis, d_both):
+            self._track(d)
+        self.assertEqual(d_txt["adapter"], "cli_legacy_doc:wordcraft-cli")
+        self.assertEqual([a["kind"] for a in d_txt["artifacts"]], ["text"])
+        self.assertIn("구형 워드 본문", Path(d_txt["artifacts"][0]["path"]).read_text(encoding="utf-8"))
+        self.assertEqual([a["kind"] for a in d_vis["artifacts"]], ["pdf"])
+        self.assertEqual({a["kind"] for a in d_both["artifacts"]}, {"text", "pdf"})
+
+        wc_partial = _make_stub(
+            self._work,
+            "wordcraft_partial",
+            """
+import sys
+if sys.argv[1] == "text":
+    print("텍스트만 성공")
+else:
+    sys.stderr.write("pdf fail")
+    sys.exit(1)
+""",
+        )
+        with mock.patch("shutil.which", return_value=None), \
+             mock.patch("format_extractors.tool_locator._standard_candidates", return_value=[]):
+            c_p, o_p = _run_cli(["extract", str(doc), "--mode", "both", "--json"], {"JOB_MANAGER_WORDCRAFT_CLI": str(wc_partial)})
+        self.assertEqual(c_p, EXIT_OK)
+        d_p = json.loads(o_p)
+        self._track(d_p)
+        self.assertEqual([a["kind"] for a in d_p["artifacts"]], ["text"])
+        self.assertTrue(any("PDF 미생성" in w for w in d_p["warnings"]))
+
+    def test_wordcraft_cli_failure_falls_back_to_soffice(self) -> None:
+        doc = self._work / "fallback.doc"
+        doc.write_bytes(b"OLE2")
+        bad_wc = _make_stub(self._work, "wordcraft_bad", "import sys; sys.stderr.write('boom'); sys.exit(1)\n")
+        good_so = _make_stub(
+            self._work,
+            "soffice_fb",
+            """
+import pathlib, sys
+outdir = pathlib.Path(sys.argv[sys.argv.index("--outdir") + 1])
+inp = pathlib.Path(sys.argv[-1])
+(outdir / (inp.stem + ".pdf")).write_bytes(b"%PDF")
+""",
+        )
+        with mock.patch("shutil.which", return_value=None), \
+             mock.patch("format_extractors.tool_locator._standard_candidates", return_value=[]):
+            code, out = _run_cli(
+                ["extract", str(doc), "--mode", "auto", "--json"],
+                {"JOB_MANAGER_WORDCRAFT_CLI": str(bad_wc), "JOB_MANAGER_SOFFICE": str(good_so)},
+            )
+        self.assertEqual(code, EXIT_OK)
+        data = json.loads(out)
+        self._track(data)
+        self.assertEqual(data["adapter"], "cli_legacy_doc:soffice")
+        self.assertTrue(any("폴백" in w for w in data["warnings"]))
+
+    def test_rhwp_python_optional_module_isolated_subprocess_and_partial_pdf(self) -> None:
+        hwp = self._work / "sample.hwp"
+        hwp.write_bytes(b"HWP5")
+        mod_dir = self._work / "fake_site"
+        mod_dir.mkdir()
+        (mod_dir / "rhwp.py").write_text(
+            """
+from pathlib import Path
+import os
+
+class _Doc:
+    def extract_text(self):
+        return "파이썬 바인딩 HWP 본문"
+    def export_pdf(self, out_path):
+        if os.environ.get("FAKE_RHWP_FAIL_PDF") == "1":
+            raise RuntimeError("pdf renderer unavailable")
+        Path(out_path).write_bytes(b"%PDF-rhwp-py")
+
+def parse(path):
+    assert Path(path).is_file()
+    return _Doc()
+""",
+            encoding="utf-8",
+            newline="\n",
+        )
+        prev_pp = os.environ.get("PYTHONPATH", "")
+        new_pp = str(mod_dir) + (os.pathsep + prev_pp if prev_pp else "")
+        with mock.patch("shutil.which", return_value=None), \
+             mock.patch("format_extractors.tool_locator._standard_candidates", return_value=[]), \
+             mock.patch("format_extractors.tool_locator._find_python_module", return_value=str(mod_dir / "rhwp.py")):
+            code, out = _run_cli(
+                ["extract", str(hwp), "--mode", "both", "--json"],
+                {"PYTHONPATH": new_pp, "FAKE_RHWP_FAIL_PDF": "0"},
+            )
+            self.assertEqual(code, EXIT_OK)
+            data = json.loads(out)
+            self._track(data)
+            self.assertEqual(data["adapter"], "cli_hwp:rhwp-python")
+            self.assertEqual({a["kind"] for a in data["artifacts"]}, {"text", "pdf"})
+            txt_art = [a["path"] for a in data["artifacts"] if a["kind"] == "text"][0]
+            self.assertIn("파이썬 바인딩 HWP 본문", Path(txt_art).read_text(encoding="utf-8"))
+
+            c_part, o_part = _run_cli(
+                ["extract", str(hwp), "--mode", "both", "--json"],
+                {"PYTHONPATH": new_pp, "FAKE_RHWP_FAIL_PDF": "1"},
+            )
+            self.assertEqual(c_part, EXIT_OK)
+            d_part = json.loads(o_part)
+            self._track(d_part)
+            self.assertEqual([a["kind"] for a in d_part["artifacts"]], ["text"])
+            self.assertTrue(any("PDF 미생성" in w for w in d_part["warnings"]))
+
+            c_vis, o_vis = _run_cli(
+                ["extract", str(hwp), "--mode", "visual", "--json"],
+                {"PYTHONPATH": new_pp, "FAKE_RHWP_FAIL_PDF": "1"},
+            )
+            self.assertEqual(c_vis, EXIT_ERROR)
+            self.assertIsNone(json.loads(o_vis)["out_dir"])
+
+        # Child process ran with -B so fake_site must have zero __pycache__
+        self.assertFalse((mod_dir / "__pycache__").exists())
+
+    def test_rhwp_cli_pdf_failure_includes_native_skia_hint(self) -> None:
+        from format_extractors.tool_locator import TOOL_SPECS
+        self.assertIn("--features native-skia", str(TOOL_SPECS["rhwp"]["install_hint"]))
+
+        hwp = self._work / "skia.hwp"
+        hwp.write_bytes(b"HWP5")
+        stub = _make_stub(
+            self._work,
+            "rhwp_noskia",
+            "import sys; sys.stderr.write('export-pdf requires native-skia'); sys.exit(1)\n",
+        )
+        with mock.patch("shutil.which", return_value=None), \
+             mock.patch("format_extractors.tool_locator._standard_candidates", return_value=[]), \
+             mock.patch("format_extractors.tool_locator._find_python_module", return_value=None):
+            code, out = _run_cli(["extract", str(hwp), "--mode", "visual", "--json"], {"JOB_MANAGER_RHWP": str(stub)})
+        self.assertEqual(code, EXIT_ERROR)
+        data = json.loads(out)
+        self.assertIsNone(data["out_dir"])
+        self.assertIn("--features native-skia", data["summary"])
 
 
 if __name__ == "__main__":
