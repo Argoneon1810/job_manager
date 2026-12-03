@@ -18,13 +18,94 @@ import json, sys
 from pathlib import Path
 import rhwp
 
+
+def _extract_blocks(blocks, out, counts):
+    for b in blocks or ():
+        if not isinstance(b, dict):
+            continue
+        kind = b.get("kind")
+        if kind == "paragraph":
+            t = (b.get("text") or "").strip()
+            if t:
+                out.append(t)
+        elif kind == "list_item":
+            t = (b.get("text") or "").strip()
+            marker = (b.get("marker") or "").strip()
+            if t:
+                out.append(f"{marker} {t}".strip() if marker else t)
+        elif kind == "formula":
+            counts["formulas"] += 1
+            f = (b.get("text_alt") or b.get("script") or "").strip()
+            if f:
+                out.append(f)
+        elif kind == "picture":
+            counts["pictures"] += 1
+            for key in ("caption", "description"):
+                val = b.get(key)
+                if isinstance(val, str) and val.strip():
+                    out.append(val.strip())
+        elif kind == "table":
+            counts["tables"] += 1
+            rows_map = {}
+            for cell in b.get("cells") or ():
+                if not isinstance(cell, dict):
+                    continue
+                r_idx = int(cell.get("row", 0))
+                c_idx = int(cell.get("col", 0))
+                rows_map.setdefault(r_idx, []).append((c_idx, cell))
+            for r_idx in sorted(rows_map):
+                row_cells = []
+                for _, cell in sorted(rows_map[r_idx], key=lambda item: item[0]):
+                    cell_lines = []
+                    _extract_blocks(cell.get("blocks") or (), cell_lines, counts)
+                    joined = " ".join(x.strip() for x in cell_lines if x.strip())
+                    if joined:
+                        row_cells.append(joined)
+                if row_cells:
+                    out.append(" | ".join(row_cells))
+        else:
+            sub = b.get("blocks")
+            if isinstance(sub, list):
+                _extract_blocks(sub, out, counts)
+            elif isinstance(b.get("text"), str) and b["text"].strip():
+                out.append(b["text"].strip())
+
+
 inp, text_out, pdf_out = sys.argv[1], sys.argv[2], sys.argv[3]
 doc = rhwp.parse(inp)
-res = {"text_len": 0, "pdf_ok": False, "pdf_err": ""}
+counts = {"tables": 0, "pictures": 0, "formulas": 0}
+res = {"text_len": 0, "pdf_ok": False, "pdf_err": "", "table_count": 0, "picture_count": 0, "formula_count": 0}
+
 if text_out:
-    txt = (doc.extract_text() or "").strip()
+    lines = []
+    ir_fn = getattr(doc, "to_ir_json", None)
+    if callable(ir_fn):
+        ir = json.loads(ir_fn())
+        if isinstance(ir, dict):
+            _extract_blocks(ir.get("body") or (), lines, counts)
+            furniture = ir.get("furniture")
+            if isinstance(furniture, dict):
+                labels = (
+                    ("page_headers", "머리글"),
+                    ("page_footers", "바닥글"),
+                    ("footnotes", "각주"),
+                    ("endnotes", "미주"),
+                )
+                for fkey, label in labels:
+                    flines = []
+                    _extract_blocks(furniture.get(fkey) or (), flines, counts)
+                    if flines:
+                        lines.append(f"[{label}]")
+                        lines.extend(flines)
+    txt = "\\n".join(lines).strip()
+    if not txt:
+        txt = (doc.extract_text() or "").strip()
     Path(text_out).write_text(txt + ("\\n" if txt else ""), encoding="utf-8", newline="\\n")
     res["text_len"] = len(txt)
+    res["table_count"] = counts["tables"]
+    res["picture_count"] = counts["pictures"]
+    res["formula_count"] = counts["formulas"]
+
 if pdf_out:
     try:
         doc.export_pdf(pdf_out)
@@ -33,6 +114,7 @@ if pdf_out:
             res["pdf_err"] = "export_pdf 호출 후 rendered.pdf가 생성되지 않았습니다."
     except Exception as exc:
         res["pdf_err"] = str(exc)
+
 print(json.dumps(res, ensure_ascii=False))
 """
 
@@ -313,11 +395,15 @@ class CliHwpExtractor:
         artifacts: list[dict[str, str]] = []
         warnings: list[str] = []
         text_len = int(payload.get("text_len", 0))
+        table_count = int(payload.get("table_count", 0))
+        picture_count = int(payload.get("picture_count", 0))
         if want_text and text_file and text_file.is_file():
             artifacts.append({"kind": "text", "path": str(text_file)})
+        pdf_generated = False
         if want_pdf:
             if payload.get("pdf_ok") and pdf_file and pdf_file.is_file():
                 artifacts.append({"kind": "pdf", "path": str(pdf_file)})
+                pdf_generated = True
             else:
                 pdf_err = str(payload.get("pdf_err") or "PDF 생성 실패")
                 if want_text and artifacts:
@@ -333,6 +419,16 @@ class CliHwpExtractor:
                         install_hints=[f"{tool.name}: {tool.install_hint}"],
                         manual_alternatives=[tool.manual_alternative],
                     )
+
+        if not pdf_generated:
+            if table_count > 0:
+                warnings.append(
+                    f"표 {table_count}건이 감지되었습니다(셀 텍스트 추출 완료; 병합 레이아웃 대조가 필요하면 --mode both 사용)."
+                )
+            if picture_count > 0:
+                warnings.append(
+                    f"임베디드 이미지(그림·캡처 표) {picture_count}건이 감지되었습니다(이미지 내부 텍스트·수치 확인이 필요하면 --mode both로 PDF 대조)."
+                )
 
         summary_parts: list[str] = []
         if want_text:

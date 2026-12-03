@@ -453,10 +453,13 @@ else:
         with zipfile.ZipFile(hwpx, "w") as zf:
             zf.writestr("Contents/section0.xml", '<s xmlns:hp="x"><hp:p><hp:t>내장 폴백 성공</hp:t></hp:p></s>')
         bad_rhwp = _make_stub(self._work, "bad_rhwp2", "import sys; sys.stderr.write('err'); sys.exit(1)\n")
-        code, out = _run_cli(
-            ["extract", str(hwpx), "--mode", "auto", "--json"],
-            {"JOB_MANAGER_RHWP": str(bad_rhwp)},
-        )
+        with mock.patch("shutil.which", return_value=None), \
+             mock.patch("format_extractors.tool_locator._standard_candidates", return_value=[]), \
+             mock.patch("format_extractors.tool_locator._find_python_module", return_value=None):
+            code, out = _run_cli(
+                ["extract", str(hwpx), "--mode", "auto", "--json"],
+                {"JOB_MANAGER_RHWP": str(bad_rhwp)},
+            )
         self.assertEqual(code, EXIT_OK)
         data = json.loads(out)
         self._track(data)
@@ -547,7 +550,10 @@ inp = pathlib.Path(sys.argv[-1])
         self.assertIsNone(data["out_dir"])
 
         stub = _make_stub(self._work, "rhwp_slow", "print('x')\n")
-        with mock.patch("format_extractors.cli_hwp.run_cli_subprocess", side_effect=subprocess.TimeoutExpired("rhwp", 60)):
+        with mock.patch("shutil.which", return_value=None), \
+             mock.patch("format_extractors.tool_locator._standard_candidates", return_value=[]), \
+             mock.patch("format_extractors.tool_locator._find_python_module", return_value=None), \
+             mock.patch("format_extractors.cli_hwp.run_cli_subprocess", side_effect=subprocess.TimeoutExpired("rhwp", 60)):
             code, out = _run_cli(["extract", str(hwp), "--json"], {"JOB_MANAGER_RHWP": str(stub)})
         self.assertEqual(code, EXIT_ERROR)
         self.assertIsNone(json.loads(out)["out_dir"])
@@ -930,6 +936,106 @@ def parse(path):
         data = json.loads(out)
         self.assertIsNone(data["out_dir"])
         self.assertIn("--features native-skia", data["summary"])
+
+    def test_rhwp_python_ir_extracts_table_formula_furniture_and_warns_media(self) -> None:
+        hwp = self._work / "form.hwp"
+        hwp.write_bytes(b"HWP5")
+        mod_dir = self._work / "fake_site_ir"
+        mod_dir.mkdir()
+        (mod_dir / "rhwp.py").write_text(
+            """
+import json
+from pathlib import Path
+
+class _Doc:
+    def extract_text(self):
+        return "표 바깥 문단만"
+    def to_ir_json(self):
+        return json.dumps({
+            "body": [
+                {"kind": "paragraph", "text": "표 바깥 문단"},
+                {
+                    "kind": "table",
+                    "rows": 2,
+                    "cols": 2,
+                    "cells": [
+                        {"row": 0, "col": 0, "blocks": [{"kind": "paragraph", "text": "평가 항목"}]},
+                        {"row": 0, "col": 1, "blocks": [{"kind": "paragraph", "text": "점수"}]},
+                        {"row": 1, "col": 0, "blocks": [{"kind": "paragraph", "text": "질문의 이해도"}]},
+                        {"row": 1, "col": 1, "blocks": [{"kind": "paragraph", "text": "5점"}]},
+                    ],
+                },
+                {"kind": "formula", "script": "y(t)", "text_alt": "y(t)"},
+                {"kind": "picture", "image": {"uri": "bin://1"}},
+            ],
+            "furniture": {
+                "page_headers": [],
+                "page_footers": [],
+                "footnotes": [{"kind": "paragraph", "text": "각주 설명"}],
+                "endnotes": [],
+            },
+        }, ensure_ascii=False)
+    def export_pdf(self, out_path):
+        Path(out_path).write_bytes(b"%PDF-ir")
+
+def parse(path):
+    return _Doc()
+""",
+            encoding="utf-8",
+            newline="\n",
+        )
+        prev_pp = os.environ.get("PYTHONPATH", "")
+        new_pp = str(mod_dir) + (os.pathsep + prev_pp if prev_pp else "")
+        with mock.patch("shutil.which", return_value=None), \
+             mock.patch("format_extractors.tool_locator._standard_candidates", return_value=[]), \
+             mock.patch("format_extractors.tool_locator._find_python_module", return_value=str(mod_dir / "rhwp.py")):
+            code_a, out_a = _run_cli(["extract", str(hwp), "--mode", "auto", "--json"], {"PYTHONPATH": new_pp})
+            code_b, out_b = _run_cli(["extract", str(hwp), "--mode", "both", "--json"], {"PYTHONPATH": new_pp})
+
+        self.assertEqual((code_a, code_b), (EXIT_OK, EXIT_OK))
+        da, db = json.loads(out_a), json.loads(out_b)
+        self._track(da)
+        self._track(db)
+        text = Path(da["artifacts"][0]["path"]).read_text(encoding="utf-8")
+        self.assertIn("표 바깥 문단", text)
+        self.assertIn("평가 항목 | 점수", text)
+        self.assertIn("질문의 이해도 | 5점", text)
+        self.assertIn("y(t)", text)
+        self.assertIn("[각주]", text)
+        self.assertIn("각주 설명", text)
+        self.assertTrue(any("표 1건" in w for w in da["warnings"]))
+        self.assertTrue(any("임베디드 이미지" in w and "1건" in w for w in da["warnings"]))
+        # In --mode both with PDF generated, media warnings should not duplicate
+        self.assertEqual({a["kind"] for a in db["artifacts"]}, {"text", "pdf"})
+        self.assertFalse(any("표 1건" in w for w in db["warnings"]))
+        self.assertFalse(any("임베디드 이미지" in w for w in db["warnings"]))
+
+    def test_hwpx_nested_table_extracts_without_duplication(self) -> None:
+        hwpx = self._work / "table.hwpx"
+        xml = (
+            '<hs:sec xmlns:hs="http://www.hancom.co.kr/hwpml/2011/section" '
+            'xmlns:hp="http://www.hancom.co.kr/hwpml/2011/paragraph">'
+            "<hp:p><hp:run><hp:t>머리 문단</hp:t></hp:run></hp:p>"
+            "<hp:p><hp:run><hp:tbl><hp:tr>"
+            "<hp:tc><hp:subList><hp:p><hp:run><hp:t>셀A</hp:t></hp:run></hp:p></hp:subList></hp:tc>"
+            "<hp:tc><hp:subList><hp:p><hp:run><hp:t>셀B</hp:t></hp:run></hp:p></hp:subList></hp:tc>"
+            "</hp:tr></hp:tbl></hp:run></hp:p>"
+            "</hs:sec>"
+        )
+        with zipfile.ZipFile(hwpx, "w") as zf:
+            zf.writestr("Contents/section0.xml", xml)
+        with mock.patch("shutil.which", return_value=None), \
+             mock.patch("format_extractors.tool_locator._standard_candidates", return_value=[]), \
+             mock.patch("format_extractors.tool_locator._find_python_module", return_value=None):
+            code, out = _run_cli(["extract", str(hwpx), "--mode", "auto", "--json"])
+        self.assertEqual(code, EXIT_OK)
+        data = json.loads(out)
+        self._track(data)
+        text = Path(data["artifacts"][0]["path"]).read_text(encoding="utf-8")
+        self.assertIn("머리 문단", text)
+        self.assertIn("셀A | 셀B", text)
+        self.assertEqual(text.count("셀A"), 1)
+        self.assertEqual(text.count("셀B"), 1)
 
 
 if __name__ == "__main__":

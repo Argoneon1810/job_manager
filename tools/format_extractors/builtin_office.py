@@ -78,17 +78,64 @@ def _extract_pptx_xml(xml_bytes: bytes) -> str:
 
 
 def _extract_hwpx_xml(xml_bytes: bytes) -> str:
+    """HWPX XML을 재귀 순회해 문단과 중첩 표(<hp:tbl>) 셀 텍스트를 중복 없이 추출한다."""
     root = _parse_xml_safe(xml_bytes)
     lines: list[str] = []
-    for p in root.iter():
-        if _local(p.tag) == "p":
-            parts = [el.text for el in p.iter() if _local(el.tag) == "t" and el.text]
-            joined = "".join(parts).strip()
-            if joined:
-                lines.append(joined)
-    if not lines:
-        fallback = [el.text.strip() for el in root.iter() if _local(el.tag) == "t" and el.text and el.text.strip()]
-        return "\n".join(fallback)
+
+    def walk(elem: ET.Element, out: list[str], p_buf: list[str] | None) -> None:
+        name = _local(elem.tag)
+        if name == "tbl":
+            for child in elem:
+                if _local(child.tag) == "tr":
+                    row_cells: list[str] = []
+                    for tc in child:
+                        if _local(tc.tag) == "tc":
+                            cell_lines: list[str] = []
+                            for sub in tc:
+                                walk(sub, cell_lines, None)
+                            joined = " ".join(x.strip() for x in cell_lines if x.strip())
+                            if joined:
+                                row_cells.append(joined)
+                    if row_cells:
+                        out.append(" | ".join(row_cells))
+            return
+        if name == "p":
+            cur_buf: list[str] = []
+            nested_out: list[str] = []
+            for child in elem:
+                walk(child, nested_out, cur_buf)
+            text = "".join(cur_buf).strip()
+            if text:
+                out.append(text)
+            out.extend(nested_out)
+            return
+        if name == "t":
+            parts: list[str] = []
+            if elem.text:
+                parts.append(elem.text)
+            for child in elem:
+                cname = _local(child.tag)
+                if cname == "tab":
+                    parts.append("\t")
+                elif cname in ("lineBreak", "br"):
+                    parts.append("\n")
+                elif cname in ("fwSpace", "nbSpace"):
+                    parts.append(" ")
+                if child.tail:
+                    parts.append(child.tail)
+            chunk = "".join(parts)
+            if chunk:
+                if p_buf is not None:
+                    p_buf.append(chunk)
+                else:
+                    stripped = chunk.strip()
+                    if stripped:
+                        out.append(stripped)
+            return
+        for child in elem:
+            walk(child, out, p_buf)
+
+    walk(root, lines, None)
     return "\n".join(lines)
 
 
