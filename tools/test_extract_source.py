@@ -1,0 +1,729 @@
+"""tools/extract_source.py 및 format_extractors 단위 테스트 (표준 라이브러리 전용)."""
+from __future__ import annotations
+
+import sys
+
+sys.dont_write_bytecode = True
+
+import contextlib
+import io
+import json
+import os
+import shutil
+import stat
+import subprocess
+import tempfile
+import unittest
+import zipfile
+from pathlib import Path
+from unittest import mock
+
+_TOOLS_DIR = Path(__file__).resolve().parent
+if str(_TOOLS_DIR) not in sys.path:
+    sys.path.insert(0, str(_TOOLS_DIR))
+
+import extract_source as es  # noqa: E402
+from format_extractors import (  # noqa: E402
+    EXIT_ERROR,
+    EXIT_MISSING_TOOL,
+    EXIT_OK,
+    EXIT_USAGE,
+    ToolLocator,
+    builtin_archive,
+    builtin_office,
+    contracts,
+)
+
+
+def _make_stub(directory: Path, name: str, py_body: str) -> Path:
+    """OS별 가짜 CLI 스텁(Windows .cmd 래퍼 / POSIX 실행 스크립트)을 생성한다."""
+    py_script = directory / f"{name}_impl.py"
+    py_script.write_text(py_body, encoding="utf-8", newline="\n")
+    if os.name == "nt":
+        wrapper = directory / f"{name}.cmd"
+        wrapper.write_text(
+            f'@echo off\r\n"{sys.executable}" -X utf8 "{py_script}" %*\r\n',
+            encoding="utf-8",
+        )
+        return wrapper
+    wrapper = directory / name
+    wrapper.write_text(
+        f'#!/bin/sh\nexec "{sys.executable}" -X utf8 "{py_script}" "$@"\n',
+        encoding="utf-8",
+        newline="\n",
+    )
+    wrapper.chmod(wrapper.stat().st_mode | stat.S_IXUSR)
+    return wrapper
+
+
+def _run_cli(argv: list[str], env_patch: dict[str, str | None] | None = None) -> tuple[int, str]:
+    clean_env = {
+        "JOB_MANAGER_RHWP": "",
+        "JOB_MANAGER_AUTO_HWP": "",
+        "JOB_MANAGER_PHOTOCRAFT_CLI": "",
+        "JOB_MANAGER_SOFFICE": "",
+    }
+    if env_patch:
+        for k, v in env_patch.items():
+            clean_env[k] = "" if v is None else v
+    out = io.StringIO()
+    with mock.patch.dict(os.environ, clean_env, clear=False):
+        with contextlib.redirect_stdout(out):
+            code = es.main(argv)
+    return code, out.getvalue()
+
+
+class ExtractSourceTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self._work = Path(tempfile.mkdtemp(prefix="jm-test-work-"))
+        self._created_temps: list[Path] = []
+
+    def tearDown(self) -> None:
+        for td in self._created_temps:
+            if td.exists():
+                shutil.rmtree(td, ignore_errors=True)
+        shutil.rmtree(self._work, ignore_errors=True)
+
+    def _track(self, payload: dict) -> Path | None:
+        od = payload.get("out_dir")
+        if od:
+            p = Path(od)
+            self._created_temps.append(p)
+            return p
+        return None
+
+    # --- Builtin Office ---
+
+    def test_docx_body_table_textbox_excludes_del_and_warns_media(self) -> None:
+        docx = self._work / "sample.docx"
+        doc_xml = (
+            '<?xml version="1.0" encoding="UTF-8"?>'
+            '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
+            "<w:body>"
+            "<w:p><w:r><w:t>본문 문장</w:t></w:r>"
+            "<w:del><w:r><w:delText>삭제된 이력</w:delText></w:r></w:del></w:p>"
+            "<w:tbl><w:tr><w:tc><w:p><w:r><w:t>표 셀 내용</w:t></w:r></w:p></w:tc></w:tr></w:tbl>"
+            "<w:p><w:r><w:txbxContent><w:p><w:r><w:t>텍스트 상자</w:t></w:r></w:p></w:txbxContent></w:r></w:p>"
+            "</w:body></w:document>"
+        )
+        with zipfile.ZipFile(docx, "w") as zf:
+            zf.writestr("word/document.xml", doc_xml)
+            zf.writestr("word/header1.xml", '<w:hdr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:p><w:r><w:t>머리글</w:t></w:r></w:p></w:hdr>')
+            zf.writestr("word/media/image1.png", b"\x89PNG\r\n")
+
+        code, out = _run_cli(["extract", str(docx), "--json"])
+        self.assertEqual(code, EXIT_OK)
+        data = json.loads(out)
+        self._track(data)
+        text = Path(data["artifacts"][0]["path"]).read_text(encoding="utf-8")
+        self.assertIn("본문 문장", text)
+        self.assertIn("표 셀 내용", text)
+        self.assertIn("텍스트 상자", text)
+        self.assertIn("머리글", text)
+        self.assertNotIn("삭제된 이력", text)
+        self.assertTrue(any("임베디드 미디어" in w for w in data["warnings"]))
+
+    def test_pptx_slides_notes_and_media_warning(self) -> None:
+        pptx = self._work / "deck.pptx"
+        ns = 'xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"'
+        with zipfile.ZipFile(pptx, "w") as zf:
+            zf.writestr("ppt/slides/slide2.xml", f"<p:sld {ns}><a:p><a:r><a:t>두번째 슬라이드</a:t></a:r></a:p></p:sld>")
+            zf.writestr("ppt/slides/slide1.xml", f"<p:sld {ns}><a:p><a:r><a:t>첫번째 슬라이드</a:t></a:r></a:p></p:sld>")
+            zf.writestr("ppt/notesSlides/notesSlide1.xml", f"<p:notes {ns}><a:p><a:r><a:t>발표자 메모</a:t></a:r></a:p></p:notes>")
+            zf.writestr("ppt/media/diagram.png", b"PNG")
+
+        code, out = _run_cli(["extract", str(pptx), "--mode", "visual", "--json"])
+        self.assertEqual(code, EXIT_OK)
+        data = json.loads(out)
+        self._track(data)
+        text = Path(data["artifacts"][0]["path"]).read_text(encoding="utf-8")
+        self.assertLess(text.index("첫번째 슬라이드"), text.index("두번째 슬라이드"))
+        self.assertIn("발표자 메모", text)
+        self.assertTrue(any("임베디드 미디어" in w for w in data["warnings"]))
+        self.assertTrue(any("시각 변환" in w for w in data["warnings"]))
+
+    def test_hwpx_builtin_fallback_without_cli(self) -> None:
+        hwpx = self._work / "doc.hwpx"
+        sec = '<hs:sec xmlns:hs="http://www.hancom.co.kr/hwpml/2011/section" xmlns:hp="http://www.hancom.co.kr/hwpml/2011/paragraph"><hp:p><hp:t>한글 HWPX 본문</hp:t></hp:p></hs:sec>'
+        with zipfile.ZipFile(hwpx, "w") as zf:
+            zf.writestr("Contents/section0.xml", sec)
+
+        with mock.patch("shutil.which", return_value=None), mock.patch("format_extractors.tool_locator._standard_candidates", return_value=[]):
+            code, out = _run_cli(["extract", str(hwpx), "--mode", "both", "--json"])
+        self.assertEqual(code, EXIT_OK)
+        data = json.loads(out)
+        self._track(data)
+        self.assertEqual(data["adapter"], "builtin_office")
+        text = Path(data["artifacts"][0]["path"]).read_text(encoding="utf-8")
+        self.assertIn("한글 HWPX 본문", text)
+        self.assertTrue(any("PDF 없이" in w for w in data["warnings"]))
+
+    def test_builtin_office_zip_bomb_stream_limit(self) -> None:
+        docx = self._work / "big.docx"
+        big_xml = '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>' + ("A" * 4096) + "</w:t></w:r></w:p></w:body></w:document>"
+        with zipfile.ZipFile(docx, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+            zf.writestr("word/document.xml", big_xml)
+        with mock.patch.object(builtin_office, "MAX_EXTRACT_BYTES", 512):
+            code, out = _run_cli(["extract", str(docx), "--json"])
+        self.assertEqual(code, EXIT_ERROR)
+        data = json.loads(out)
+        self.assertIsNone(data["out_dir"])
+
+    # --- Builtin Archive (.mht / .zip) ---
+
+    def test_mht_fixed_filenames_ignores_mime_traversal_and_warns_binary(self) -> None:
+        mht = self._work / "saved.mht"
+        raw = (
+            "From: noreply@example.com\r\n"
+            "Subject: Test MHT\r\n"
+            "MIME-Version: 1.0\r\n"
+            'Content-Type: multipart/related; boundary="BOUND"\r\n'
+            "\r\n"
+            "--BOUND\r\n"
+            "Content-Type: text/html; charset=utf-8\r\n"
+            "Content-Location: ../../../evil.html\r\n"
+            "\r\n"
+            "<html><body><h1>제목</h1><script>bad()</script><p>본문 텍스트</p></body></html>\r\n"
+            "--BOUND\r\n"
+            "Content-Type: image/png\r\n"
+            "Content-Transfer-Encoding: base64\r\n"
+            "\r\n"
+            "iVBORw0KGgo=\r\n"
+            "--BOUND--\r\n"
+        )
+        mht.write_bytes(raw.encode("utf-8"))
+        code, out = _run_cli(["extract", str(mht), "--json"])
+        self.assertEqual(code, EXIT_OK)
+        data = json.loads(out)
+        out_dir = self._track(data)
+        assert out_dir is not None
+        html_arts = [a for a in data["artifacts"] if a["kind"] == "html"]
+        self.assertEqual(len(html_arts), 1)
+        self.assertEqual(Path(html_arts[0]["path"]).name, "part_01.html")
+        text = Path(data["artifacts"][0]["path"]).read_text(encoding="utf-8")
+        self.assertIn("본문 텍스트", text)
+        self.assertNotIn("bad()", text)
+        self.assertTrue(any("인라인 이미지·바이너리 파트 1건" in w for w in data["warnings"]))
+
+    def test_mht_size_limit_exceeded_returns_error(self) -> None:
+        mht = self._work / "large.mht"
+        raw = (
+            "From: noreply@example.com\r\n"
+            "MIME-Version: 1.0\r\n"
+            "Content-Type: text/plain; charset=utf-8\r\n\r\n"
+            + ("X" * 2048)
+        )
+        mht.write_bytes(raw.encode("utf-8"))
+        with mock.patch.object(builtin_archive, "MAX_EXTRACT_BYTES", 512):
+            code, out = _run_cli(["extract", str(mht), "--json"])
+        self.assertEqual(code, EXIT_ERROR)
+        self.assertIsNone(json.loads(out)["out_dir"])
+
+    def test_zip_inspect_and_extract_basic(self) -> None:
+        zpath = self._work / "basic.zip"
+        with zipfile.ZipFile(zpath, "w") as zf:
+            zf.writestr("notes/readme.md", "안녕 마크다운")
+            zf.writestr("data.txt", "텍스트")
+
+        code, out = _run_cli(["inspect", str(zpath), "--json"])
+        self.assertEqual(code, EXIT_OK)
+        info = json.loads(out)
+        self.assertEqual(len(info["entries"]), 2)
+        self.assertEqual(info["ext_summary"][".md"], 1)
+        self.assertGreater(info["total_size"], 0)
+
+        code, out = _run_cli(["extract", str(zpath), "--json"])
+        self.assertEqual(code, EXIT_OK)
+        data = json.loads(out)
+        out_dir = self._track(data)
+        assert out_dir is not None
+        kinds = [a["kind"] for a in data["artifacts"]]
+        self.assertEqual(kinds, ["manifest", "directory"])
+        self.assertTrue((out_dir / "unzipped" / "notes" / "readme.md").is_file())
+
+    def test_zip_cp949_korean_filename_recovery(self) -> None:
+        zpath = self._work / "kr_cp949.zip"
+        kr_name = "이력서_요약.txt"
+        cp949_bytes = kr_name.encode("cp949")
+        placeholder = b"a" * len(cp949_bytes)
+        with zipfile.ZipFile(zpath, "w") as zf:
+            zf.writestr(placeholder.decode("ascii"), "한글 본문".encode("utf-8"))
+        # ASCII 플레이스홀더를 실제 한국 Windows ZIP과 동일한 CP949 바이트(UTF-8 플래그 0)로 치환
+        raw_zip = zpath.read_bytes().replace(placeholder, cp949_bytes)
+        zpath.write_bytes(raw_zip)
+
+        code, out = _run_cli(["inspect", str(zpath), "--json"])
+        self.assertEqual(code, EXIT_OK)
+        info = json.loads(out)
+        self.assertEqual(info["entries"][0]["vpath"], kr_name)
+
+        code, out = _run_cli(["extract", str(zpath), "--entry", kr_name, "--json"])
+        self.assertEqual(code, EXIT_OK)
+        data = json.loads(out)
+        out_dir = self._track(data)
+        assert out_dir is not None
+        self.assertTrue((out_dir / "unzipped" / kr_name).is_file())
+
+    def test_zip_nested_stored_slice_and_selective_and_filter(self) -> None:
+        inner_buf = io.BytesIO()
+        with zipfile.ZipFile(inner_buf, "w", compression=zipfile.ZIP_DEFLATED) as izf:
+            izf.writestr("pages/profile.md", "노션 프로필")
+            izf.writestr("pages/photo.png", b"IMGDATA")
+            izf.writestr("other/ignore.md", "제외됨")
+        outer = self._work / "notion_export.zip"
+        with zipfile.ZipFile(outer, "w", compression=zipfile.ZIP_STORED) as ozf:
+            ozf.writestr("ExportBlock-Part-1.zip", inner_buf.getvalue())
+
+        code, out = _run_cli([
+            "extract", str(outer),
+            "--entry", "ExportBlock-Part-1.zip!/pages/",
+            "--ext", "MD,.txt",
+            "--json",
+        ])
+        self.assertEqual(code, EXIT_OK)
+        data = json.loads(out)
+        out_dir = self._track(data)
+        assert out_dir is not None
+        manifest = json.loads((out_dir / "manifest.json").read_text(encoding="utf-8"))
+        extracted = [e for e in manifest["entries"] if e["extracted"]]
+        self.assertEqual(len(extracted), 1)
+        self.assertEqual(extracted[0]["vpath"], "ExportBlock-Part-1.zip!/pages/profile.md")
+        self.assertIn("ExportBlock-Part-1.zip__unzipped", extracted[0]["out_path"])
+        self.assertFalse((out_dir / "unzipped" / "ExportBlock-Part-1.zip").exists())
+        self.assertEqual(
+            (out_dir / extracted[0]["out_path"]).read_text(encoding="utf-8"),
+            "노션 프로필",
+        )
+
+    def test_zip_nested_deflated_spooling_and_depth_3_skip(self) -> None:
+        lvl3 = io.BytesIO()
+        with zipfile.ZipFile(lvl3, "w") as z3:
+            z3.writestr("deep.txt", "깊음")
+        lvl2 = io.BytesIO()
+        with zipfile.ZipFile(lvl2, "w", compression=zipfile.ZIP_DEFLATED) as z2:
+            z2.writestr("ok.md", "2단 본문")
+            z2.writestr("level3.zip", lvl3.getvalue())
+        outer = self._work / "nested_deflated.zip"
+        with zipfile.ZipFile(outer, "w", compression=zipfile.ZIP_DEFLATED) as z1:
+            z1.writestr("inner.zip", lvl2.getvalue())
+
+        code, out = _run_cli(["extract", str(outer), "--json"])
+        self.assertEqual(code, EXIT_OK)
+        data = json.loads(out)
+        out_dir = self._track(data)
+        assert out_dir is not None
+        self.assertTrue(any("깊이 2 초과" in w for w in data["warnings"]))
+        manifest = json.loads((out_dir / "manifest.json").read_text(encoding="utf-8"))
+        by_vpath = {e["vpath"]: e for e in manifest["entries"]}
+        self.assertTrue(by_vpath["inner.zip!/ok.md"]["extracted"])
+        self.assertFalse(by_vpath["inner.zip!/level3.zip"]["extracted"])
+
+    def test_zip_nested_deflated_over_limit_skips_with_warning(self) -> None:
+        inner = io.BytesIO()
+        with zipfile.ZipFile(inner, "w", compression=zipfile.ZIP_STORED) as izf:
+            izf.writestr("huge.bin", b"X" * 1024)
+        outer = self._work / "huge_nested.zip"
+        with zipfile.ZipFile(outer, "w", compression=zipfile.ZIP_DEFLATED) as ozf:
+            ozf.writestr("inner.zip", inner.getvalue())
+
+        with mock.patch.object(builtin_archive, "MAX_EXTRACT_BYTES", 256):
+            code, out = _run_cli(["extract", str(outer), "--json"])
+        self.assertEqual(code, EXIT_OK)
+        data = json.loads(out)
+        self._track(data)
+        self.assertTrue(any("originals/ 안에 직접 풀지 말고" in w for w in data["warnings"]))
+
+    def test_zip_filter_zero_matches_exit_0_with_warning(self) -> None:
+        zpath = self._work / "zero.zip"
+        with zipfile.ZipFile(zpath, "w") as zf:
+            zf.writestr("a.txt", "hello")
+        code, out = _run_cli(["extract", str(zpath), "--ext", ".pdf", "--json"])
+        self.assertEqual(code, EXIT_OK)
+        data = json.loads(out)
+        self._track(data)
+        self.assertTrue(any("0건" in w for w in data["warnings"]))
+
+    def test_non_zip_entry_ext_rejected_exit_2(self) -> None:
+        docx = self._work / "plain.docx"
+        with zipfile.ZipFile(docx, "w") as zf:
+            zf.writestr("word/document.xml", "<w:document/>")
+        code, _ = _run_cli(["extract", str(docx), "--ext", ".xml", "--json"])
+        self.assertEqual(code, EXIT_USAGE)
+
+    def test_zip_slip_blocked_exit_1_and_self_cleaned(self) -> None:
+        zpath = self._work / "slip.zip"
+        with zipfile.ZipFile(zpath, "w") as zf:
+            zf.writestr("../escape.txt", "evil")
+        code, out = _run_cli(["extract", str(zpath), "--json"])
+        self.assertEqual(code, EXIT_ERROR)
+        data = json.loads(out)
+        self.assertIsNone(data["out_dir"])
+
+    def test_zip_symlink_blocked_exit_1(self) -> None:
+        zpath = self._work / "sym.zip"
+        with zipfile.ZipFile(zpath, "w") as zf:
+            zi = zipfile.ZipInfo("link.txt")
+            zi.external_attr = (stat.S_IFLNK | 0o777) << 16
+            zf.writestr(zi, "/etc/passwd")
+        code, out = _run_cli(["extract", str(zpath), "--json"])
+        self.assertEqual(code, EXIT_ERROR)
+        self.assertIsNone(json.loads(out)["out_dir"])
+
+    def test_zip_stream_budget_exceeded_exit_1(self) -> None:
+        zpath = self._work / "budget.zip"
+        with zipfile.ZipFile(zpath, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+            zf.writestr("a.txt", "B" * 2048)
+        with mock.patch.object(builtin_archive, "MAX_EXTRACT_BYTES", 512):
+            code, out = _run_cli(["extract", str(zpath), "--json"])
+        self.assertEqual(code, EXIT_ERROR)
+        self.assertIsNone(json.loads(out)["out_dir"])
+
+    # --- External CLI Stubs ---
+
+    def test_rhwp_stub_both_success_and_pdf_partial_warning(self) -> None:
+        hwp = self._work / "resume.hwp"
+        hwp.write_bytes(b"FAKEHWP")
+        stub = _make_stub(
+            self._work,
+            "rhwp",
+            """
+import json, pathlib, sys
+cmd = sys.argv[1]
+if cmd == "export-text":
+    print(json.dumps({"pages": [{"text": "이력서 본문 1쪽"}, {"text": "2쪽 내용"}]}))
+elif cmd == "export-pdf":
+    out = pathlib.Path(sys.argv[sys.argv.index("-o") + 1])
+    out.write_bytes(b"%PDF-1.4")
+    print(json.dumps({"ok": True}))
+""",
+        )
+        code, out = _run_cli(
+            ["extract", str(hwp), "--mode", "both", "--json"],
+            {"JOB_MANAGER_RHWP": str(stub)},
+        )
+        self.assertEqual(code, EXIT_OK)
+        data = json.loads(out)
+        self._track(data)
+        self.assertEqual({a["kind"] for a in data["artifacts"]}, {"text", "pdf"})
+        text = Path([a["path"] for a in data["artifacts"] if a["kind"] == "text"][0]).read_text(encoding="utf-8")
+        self.assertIn("이력서 본문 1쪽", text)
+
+        fail_pdf_stub = _make_stub(
+            self._work,
+            "rhwp_nopdf",
+            """
+import json, sys
+if sys.argv[1] == "export-text":
+    print(json.dumps({"pages": [{"text": "텍스트만 성공"}]}))
+else:
+    sys.stderr.write("pdf feature missing")
+    sys.exit(1)
+""",
+        )
+        code, out = _run_cli(
+            ["extract", str(hwp), "--mode", "both", "--json"],
+            {"JOB_MANAGER_RHWP": str(fail_pdf_stub)},
+        )
+        self.assertEqual(code, EXIT_OK)
+        data = json.loads(out)
+        self._track(data)
+        self.assertEqual([a["kind"] for a in data["artifacts"]], ["text"])
+        self.assertTrue(any("PDF 미생성" in w for w in data["warnings"]))
+
+    def test_rhwp_fail_falls_back_to_auto_hwp(self) -> None:
+        hwp = self._work / "fb.hwp"
+        hwp.write_bytes(b"FAKEHWP")
+        bad_rhwp = _make_stub(self._work, "bad_rhwp", "import sys; sys.stderr.write('boom'); sys.exit(1)\n")
+        good_auto = _make_stub(self._work, "good_auto", "print('오토 한글 본문')\n")
+        code, out = _run_cli(
+            ["extract", str(hwp), "--json"],
+            {"JOB_MANAGER_RHWP": str(bad_rhwp), "JOB_MANAGER_AUTO_HWP": str(good_auto)},
+        )
+        self.assertEqual(code, EXIT_OK)
+        data = json.loads(out)
+        self._track(data)
+        self.assertEqual(data["adapter"], "cli_hwp:auto-hwp")
+        self.assertTrue(any("auto-hwp 폴백" in w for w in data["warnings"]))
+
+    def test_hwpx_cli_failure_chain_fallback_and_visual_missing_no_tempdir(self) -> None:
+        hwpx = self._work / "sample.hwpx"
+        with zipfile.ZipFile(hwpx, "w") as zf:
+            zf.writestr("Contents/section0.xml", '<s xmlns:hp="x"><hp:p><hp:t>내장 폴백 성공</hp:t></hp:p></s>')
+        bad_rhwp = _make_stub(self._work, "bad_rhwp2", "import sys; sys.stderr.write('err'); sys.exit(1)\n")
+        code, out = _run_cli(
+            ["extract", str(hwpx), "--mode", "auto", "--json"],
+            {"JOB_MANAGER_RHWP": str(bad_rhwp)},
+        )
+        self.assertEqual(code, EXIT_OK)
+        data = json.loads(out)
+        self._track(data)
+        self.assertEqual(data["adapter"], "builtin_office")
+        self.assertTrue(any("폴백" in w for w in data["warnings"]))
+
+        before = set(contracts.find_stale_temp_dirs(es.REPO_ROOT))
+        with mock.patch("shutil.which", return_value=None), mock.patch("format_extractors.tool_locator._standard_candidates", return_value=[]):
+            code, out = _run_cli(["extract", str(hwpx), "--mode", "visual", "--json"])
+        after = set(contracts.find_stale_temp_dirs(es.REPO_ROOT))
+        self.assertEqual(code, EXIT_MISSING_TOOL)
+        self.assertIsNone(json.loads(out)["out_dir"])
+        self.assertEqual(before, after)
+
+    def test_photocraft_stub_info_and_convert(self) -> None:
+        psd = self._work / "portfolio.psd"
+        psd.write_bytes(b"8BPS")
+        stub = _make_stub(
+            self._work,
+            "photocraft_stub",
+            """
+import json, pathlib, sys
+if sys.argv[1] == "info":
+    assert "--detail" in sys.argv and "--compact" in sys.argv
+    print(json.dumps({"width": 1920, "height": 1080, "layers": [{"name": "Title", "text": "포트폴리오"}]}))
+elif sys.argv[1] == "convert":
+    pathlib.Path(sys.argv[3]).write_bytes(b"PNGDATA")
+""",
+        )
+        code, out = _run_cli(
+            ["extract", str(psd), "--mode", "auto", "--json"],
+            {"JOB_MANAGER_PHOTOCRAFT_CLI": str(stub)},
+        )
+        self.assertEqual(code, EXIT_OK)
+        data = json.loads(out)
+        self._track(data)
+        self.assertEqual({a["kind"] for a in data["artifacts"]}, {"json", "image"})
+
+    def test_soffice_stub_isolated_profile_uri_and_missing_pdf_fails(self) -> None:
+        doc = self._work / "양식.doc"
+        doc.write_bytes(b"OLE2")
+        good = _make_stub(
+            self._work,
+            "soffice_good",
+            """
+import pathlib, sys
+assert any(a.startswith("-env:UserInstallation=file://") for a in sys.argv)
+outdir = pathlib.Path(sys.argv[sys.argv.index("--outdir") + 1])
+inp = pathlib.Path(sys.argv[-1])
+(outdir / (inp.stem + ".pdf")).write_bytes(b"%PDF")
+""",
+        )
+        code, out = _run_cli(
+            ["extract", str(doc), "--mode", "text", "--json"],
+            {"JOB_MANAGER_SOFFICE": str(good)},
+        )
+        self.assertEqual(code, EXIT_OK)
+        data = json.loads(out)
+        self._track(data)
+        self.assertEqual(data["artifacts"][0]["kind"], "pdf")
+        self.assertTrue(any("PDF 변환만 지원" in w for w in data["warnings"]))
+
+        silent_fail = _make_stub(self._work, "soffice_empty", "import sys; sys.exit(0)\n")
+        code, out = _run_cli(
+            ["extract", str(doc), "--json"],
+            {"JOB_MANAGER_SOFFICE": str(silent_fail)},
+        )
+        self.assertEqual(code, EXIT_ERROR)
+        self.assertIsNone(json.loads(out)["out_dir"])
+
+    def test_missing_tool_exit_3_and_timeout_exit_1(self) -> None:
+        hwp = self._work / "none.hwp"
+        hwp.write_bytes(b"HWP")
+        with mock.patch("shutil.which", return_value=None), mock.patch("format_extractors.tool_locator._standard_candidates", return_value=[]):
+            code, out = _run_cli(["extract", str(hwp), "--json"])
+        self.assertEqual(code, EXIT_MISSING_TOOL)
+        data = json.loads(out)
+        self.assertEqual(data["status"], "missing_tool")
+        self.assertTrue(data["missing_tools"] and data["install_hints"] and data["manual_alternatives"])
+        self.assertIsNone(data["out_dir"])
+
+        stub = _make_stub(self._work, "rhwp_slow", "print('x')\n")
+        with mock.patch("format_extractors.cli_hwp.run_cli_subprocess", side_effect=subprocess.TimeoutExpired("rhwp", 60)):
+            code, out = _run_cli(["extract", str(hwp), "--json"], {"JOB_MANAGER_RHWP": str(stub)})
+        self.assertEqual(code, EXIT_ERROR)
+        self.assertIsNone(json.loads(out)["out_dir"])
+
+    # --- Locator & Isolation & Cleanup ---
+
+    def test_tool_locator_priority_and_invalid_env_fallback(self) -> None:
+        env_bin = self._work / "rhwp_env.bin"
+        env_bin.write_text("x", encoding="utf-8")
+        std_bin = self._work / "rhwp_std.bin"
+        std_bin.write_text("x", encoding="utf-8")
+
+        with mock.patch.dict(os.environ, {"JOB_MANAGER_RHWP": str(env_bin)}, clear=False):
+            loc = ToolLocator()
+            st = loc.find("rhwp")
+            self.assertEqual(st.source, "env")
+            self.assertEqual(st.path, str(env_bin.resolve()))
+
+        with mock.patch.dict(os.environ, {"JOB_MANAGER_RHWP": str(self._work / "missing.exe")}, clear=False), \
+             mock.patch("shutil.which", return_value=None), \
+             mock.patch("format_extractors.tool_locator._standard_candidates", return_value=[std_bin]):
+            loc = ToolLocator()
+            st = loc.find("rhwp")
+            self.assertEqual(st.source, "standard")
+            self.assertTrue(any("JOB_MANAGER_RHWP" in w for w in loc.warnings))
+
+    def test_tmpdir_inside_repo_blocked_on_extract_and_inspect(self) -> None:
+        docx = self._work / "a.docx"
+        with zipfile.ZipFile(docx, "w") as zf:
+            zf.writestr("word/document.xml", "<w:document/>")
+
+        inner = io.BytesIO()
+        with zipfile.ZipFile(inner, "w", compression=zipfile.ZIP_DEFLATED) as izf:
+            izf.writestr("a.txt", "hello")
+        nested_zip = self._work / "n.zip"
+        with zipfile.ZipFile(nested_zip, "w", compression=zipfile.ZIP_DEFLATED) as ozf:
+            ozf.writestr("inner.zip", inner.getvalue())
+
+        for bad_tmp in (es.REPO_ROOT, es.REPO_ROOT / "originals", es.REPO_ROOT / "tmp_out"):
+            with mock.patch("tempfile.gettempdir", return_value=str(bad_tmp)):
+                code, _ = _run_cli(["extract", str(docx), "--json"])
+                self.assertEqual(code, EXIT_USAGE)
+                code_i, _ = _run_cli(["inspect", str(nested_zip), "--json"])
+                self.assertEqual(code_i, EXIT_USAGE)
+
+    def test_doctor_stale_temp_dirs_and_cleanup_three_factor_checks(self) -> None:
+        temp_dir = contracts.create_extract_temp_dir(es.REPO_ROOT)
+        self._created_temps.append(temp_dir)
+
+        code, out = _run_cli(["doctor", "--json"])
+        self.assertEqual(code, EXIT_OK)
+        doc_data = json.loads(out)
+        self.assertIn(str(temp_dir.resolve()), doc_data["stale_temp_dirs"])
+
+        # 1) wrong prefix even with marker -> rejected
+        wrong_prefix = Path(tempfile.mkdtemp(prefix="other-dir-"))
+        self._created_temps.append(wrong_prefix)
+        (wrong_prefix / contracts.TEMP_MARKER).write_text("x", encoding="utf-8")
+        self.assertEqual(_run_cli(["cleanup", str(wrong_prefix), "--json"])[0], EXIT_USAGE)
+        self.assertTrue(wrong_prefix.exists())
+
+        # 2) right prefix without marker -> rejected
+        no_marker = Path(tempfile.mkdtemp(prefix=contracts.TEMP_PREFIX))
+        self._created_temps.append(no_marker)
+        self.assertEqual(_run_cli(["cleanup", str(no_marker), "--json"])[0], EXIT_USAGE)
+        self.assertTrue(no_marker.exists())
+
+        # 3) inside repo even with prefix + marker -> rejected
+        inside_repo = es.REPO_ROOT / f"{contracts.TEMP_PREFIX}fake-inside"
+        inside_repo.mkdir(exist_ok=True)
+        try:
+            (inside_repo / contracts.TEMP_MARKER).write_text("x", encoding="utf-8")
+            self.assertEqual(_run_cli(["cleanup", str(inside_repo), "--json"])[0], EXIT_USAGE)
+            self.assertTrue(inside_repo.exists())
+        finally:
+            shutil.rmtree(inside_repo, ignore_errors=True)
+
+        # 4) valid 3-factor target -> deleted
+        self.assertEqual(_run_cli(["cleanup", str(temp_dir), "--json"])[0], EXIT_OK)
+        self.assertFalse(temp_dir.exists())
+
+    def test_inspect_and_extract_unsupported_ext(self) -> None:
+        other = self._work / "file.xyz"
+        other.write_text("hello", encoding="utf-8")
+        code_i, out_i = _run_cli(["inspect", str(other), "--json"])
+        self.assertEqual(code_i, EXIT_OK)
+        info = json.loads(out_i)
+        self.assertFalse(info["supported"])
+        self.assertIsNone(info["adapter"])
+        self.assertFalse(info["available"])
+
+        code_e, _ = _run_cli(["extract", str(other), "--json"])
+        self.assertEqual(code_e, EXIT_USAGE)
+
+    def test_non_json_text_outputs(self) -> None:
+        code_d, out_d = _run_cli(["doctor"])
+        self.assertEqual(code_d, EXIT_OK)
+        self.assertIn("[지원 포맷 가용성]", out_d)
+
+        zpath = self._work / "t.zip"
+        with zipfile.ZipFile(zpath, "w") as zf:
+            zf.writestr("a.md", "hello")
+        code_i, out_i = _run_cli(["inspect", str(zpath)])
+        self.assertEqual(code_i, EXIT_OK)
+        self.assertIn("확장자 요약:", out_i)
+
+    def test_auto_hwp_error_includes_feature_hint(self) -> None:
+        hwp = self._work / "err.hwp"
+        hwp.write_bytes(b"HWP")
+        bad_auto = _make_stub(self._work, "bad_auto", "import sys; sys.stderr.write('unsupported hwp'); sys.exit(1)\n")
+        with mock.patch("shutil.which", return_value=None), mock.patch("format_extractors.tool_locator._standard_candidates", return_value=[]):
+            code, out = _run_cli(["extract", str(hwp), "--json"], {"JOB_MANAGER_AUTO_HWP": str(bad_auto)})
+        self.assertEqual(code, EXIT_ERROR)
+        data = json.loads(out)
+        self.assertIsNone(data["out_dir"])
+        self.assertIn("--features rhwp", data["summary"])
+
+    def test_soffice_stages_input_copy_and_timeout_leaves_originals_clean(self) -> None:
+        orig_dir = self._work / "orig_doc"
+        orig_dir.mkdir()
+        doc = orig_dir / "legacy.doc"
+        doc.write_bytes(b"DOC")
+        # Stub creates a LibreOffice-style lockfile beside the received input path, then hangs
+        stub = _make_stub(
+            self._work,
+            "soffice_hang",
+            (
+                "import sys, time\n"
+                "from pathlib import Path\n"
+                "inp = Path(sys.argv[-1])\n"
+                "(inp.parent / f'.~lock.{inp.name}#').write_text('lock', encoding='utf-8')\n"
+                "time.sleep(5)\n"
+            ),
+        )
+        orig_run = contracts.run_cli_subprocess
+        with mock.patch("shutil.which", return_value=None), \
+             mock.patch("format_extractors.tool_locator._standard_candidates", return_value=[]), \
+             mock.patch("format_extractors.cli_legacy_doc.run_cli_subprocess", side_effect=lambda cmd: orig_run(cmd, timeout=1)):
+            code, out = _run_cli(["extract", str(doc), "--json"], {"JOB_MANAGER_SOFFICE": str(stub)})
+        self.assertEqual(code, EXIT_ERROR)
+        data = json.loads(out)
+        self.assertIsNone(data["out_dir"])
+        self.assertIn("타임아웃", data["summary"])
+        # Originals directory must remain untouched (no .~lock.*# leaked)
+        self.assertEqual([p.name for p in orig_dir.iterdir()], ["legacy.doc"])
+
+    def test_inspect_corrupt_zip_returns_exit_error_without_traceback(self) -> None:
+        bad = self._work / "corrupt.zip"
+        bad.write_bytes(b"not a valid zip payload")
+        code, out = _run_cli(["inspect", str(bad), "--json"])
+        self.assertEqual(code, EXIT_ERROR)
+        data = json.loads(out)
+        self.assertEqual(data["status"], "error")
+
+    def test_docx_doctype_entity_blocked(self) -> None:
+        docx = self._work / "xxe.docx"
+        with zipfile.ZipFile(docx, "w") as zf:
+            zf.writestr(
+                "word/document.xml",
+                '<?xml version="1.0"?><!DOCTYPE foo [<!ENTITY a "x">]>'
+                '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"/>',
+            )
+        code, out = _run_cli(["extract", str(docx), "--json"])
+        self.assertEqual(code, EXIT_ERROR)
+        data = json.loads(out)
+        self.assertIsNone(data["out_dir"])
+        self.assertIn("DTD", data["summary"])
+
+    def test_mht_unknown_charset_falls_back_safely(self) -> None:
+        mht = self._work / "bad_charset.mht"
+        raw = (
+            "From: <noreply@example.com>\r\n"
+            "MIME-Version: 1.0\r\n"
+            'Content-Type: multipart/related; boundary="B1"\r\n\r\n'
+            "--B1\r\n"
+            'Content-Type: text/plain; charset="no-such-charset-999"\r\n\r\n'
+            "Fallback body text\r\n"
+            "--B1--\r\n"
+        )
+        mht.write_bytes(raw.encode("utf-8"))
+        code, out = _run_cli(["extract", str(mht), "--json"])
+        self.assertEqual(code, EXIT_OK)
+        data = json.loads(out)
+        self._created_temps.append(Path(data["out_dir"]))
+        self.assertTrue(any("no-such-charset-999" in w for w in data["warnings"]))
+        self.assertIn("Fallback body text", Path(data["artifacts"][0]["path"]).read_text(encoding="utf-8"))
+
+
+if __name__ == "__main__":
+    unittest.main()
