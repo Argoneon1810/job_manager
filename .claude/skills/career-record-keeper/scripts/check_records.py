@@ -1,6 +1,6 @@
 r"""커리어 위키의 번호·형식·근거를 검사한다 (career-record-keeper SKILL.md §16).
 
-사용: python -X utf8 check_records.py <기록 뿌리(career)> [--project <프로젝트 뿌리>]
+사용: python -X utf8 check_records.py <기록 뿌리(career)> [--project <프로젝트 뿌리>] [--show-ignored]
       python -X utf8 check_records.py <기록 뿌리> --fingerprint <originals의 파일이나 폴더>   자료 쪽의 "## 파일"에 적을 줄을 낸다
 끝 코드: 0 문제없음(경고만 있을 때 포함), 1 오류, 2 인자·형식 오류
 문장이 근거에서 나오는가, 자료를 잘못 읽었는가, 그 사람에게 정말 그러한가는 보지 못한다.
@@ -55,7 +55,10 @@ def pages(root):
 
 
 FILE = re.compile(r'^- `(originals/[^`\n]+)` ([0-9a-f]{64})$', re.M)
-NOISE = ('Thumbs.db', 'desktop.ini', '.DS_Store', '.gitkeep')
+IGNORE_DIRS = ('.obsidian', '__MACOSX', '.trash', '.git')
+IGNORE_FILES = ('Thumbs.db', 'desktop.ini', '.DS_Store', '.gitkeep')
+IGNORE_PREFIXES = ('~$', '._')
+NOISE = IGNORE_FILES
 
 
 def fingerprint(path):
@@ -63,10 +66,38 @@ def fingerprint(path):
         return hashlib.sha256(f.read()).hexdigest()
 
 
-def originals(project, start='originals'):
+def is_ignored_original(rel_from_originals):
+    parts = [p for p in rel_from_originals.replace('\\', '/').split('/') if p and p != '.']
+    if not parts:
+        return False
+    if any(part in IGNORE_DIRS for part in parts[:-1]):
+        return True
+    name = parts[-1]
+    return name in IGNORE_FILES or name.startswith(IGNORE_PREFIXES)
+
+
+def scan_originals(project, start='originals'):
     top = os.path.join(project, start)
-    found = [top] if os.path.isfile(top) else [os.path.join(a, n) for a, _, fs in os.walk(top) for n in fs if n not in NOISE]
-    return sorted(os.path.relpath(p, project).replace('\\', '/') for p in found)
+    orig_root = os.path.join(project, 'originals')
+    found, ignored = [], []
+    paths = [top] if os.path.isfile(top) else [os.path.join(a, n) for a, _, fs in os.walk(top) for n in fs]
+    for p in paths:
+        rel_proj = os.path.relpath(p, project).replace('\\', '/')
+        try:
+            rel_orig = os.path.relpath(p, orig_root).replace('\\', '/')
+            if rel_orig.startswith('../') or rel_orig == '..':
+                rel_orig = rel_proj
+        except ValueError:
+            rel_orig = rel_proj
+        if is_ignored_original(rel_orig):
+            ignored.append(rel_proj)
+        else:
+            found.append(rel_proj)
+    return sorted(found), sorted(ignored)
+
+
+def originals(project, start='originals'):
+    return scan_originals(project, start)[0]
 
 
 def check_originals(project, text, seen):
@@ -79,7 +110,8 @@ def check_originals(project, text, seen):
                 warn.append(f'{rel}: 원본이 사라짐: {path}')
             elif fingerprint(full) != mark:
                 err.append(f'{rel}: 원본이 바뀜: {path}')
-    for path in originals(project):
+    found, ignored = scan_originals(project)
+    for path in found:
         if path not in listed:
             warn.append(f'처리하지 않음: {path}')
     for num, (f, where) in seen.items():
@@ -93,7 +125,7 @@ def check_originals(project, text, seen):
                 err.append(f'{num}: for-agent/를 근거로 가리킴 ("{line}")')
             if 'legacy/' in v and num[0] != 'P':
                 err.append(f'{num}: legacy/를 근거로 가리킴 ("{line}")')
-    return err, warn
+    return err, warn, ignored
 
 
 def entries(rel, text):
@@ -106,7 +138,7 @@ def entries(rel, text):
         yield m[1], dict(re.findall(r'^- ([^:\n]{1,20}): ?(.*)$', body, re.M)), rel
 
 
-def check(root, project):
+def check_with_ignored(root, project):
     err, warn, seen = [], [], {}
     text = dict(pages(root))
     for rel, t in text.items():
@@ -179,7 +211,7 @@ def check(root, project):
                 if not os.path.exists(os.path.join(project, path)):
                     warn.append(f'{num}: 자리에 파일이 없음: {path}')
 
-    e, w = check_originals(project, text, seen)
+    e, w, ignored = check_originals(project, text, seen)
     err, warn = err + e, warn + w
 
     for line in text.get('index.md', '').split('\n'):
@@ -194,9 +226,12 @@ def check(root, project):
         if line.startswith('- [') and 'me/' in line and '건' not in line:
             warn.append(f'index.md: 건수가 없는 줄: {line[:40]}')
 
-    for base in ('CLAUDE.md', 'AGENTS.md', '.claude/skills', '.agents/skills', 'docs/concepts'):
+    for base in ('CLAUDE.md', 'AGENTS.md', '.claude/skills', '.agents/skills', 'docs/concepts', 'tools'):
         top = os.path.join(project, base)
-        files = [top] if os.path.isfile(top) else [os.path.join(a, n) for a, _, b in os.walk(top) for n in b if n.endswith(('.md', '.py'))]
+        files = [top] if os.path.isfile(top) else [
+            os.path.join(a, n) for a, _, b in os.walk(top) if '__pycache__' not in a
+            for n in b if n.endswith(('.md', '.py'))
+        ]
         for p in files:
             for n, line in enumerate(read(p).split('\n'), 1):
                 if 'noreply@' not in line and 'grep -' not in line and 'check-private: skip' not in line and PRIVATE.search(line):
@@ -210,7 +245,11 @@ def check(root, project):
         for rel in sorted(ta | tb):
             if rel not in ta or rel not in tb or not filecmp.cmp(os.path.join(a, rel), os.path.join(b, rel), shallow=False):
                 warn.append(f'두 벌의 스킬이 다름: {rel}')
-    return err, warn, seen
+    return err, warn, seen, ignored
+
+
+def check(root, project):
+    return check_with_ignored(root, project)[:3]
 
 
 def main(argv=None):
@@ -220,7 +259,11 @@ def main(argv=None):
     ap.add_argument('root', help='기록 뿌리 (career)')
     ap.add_argument('--project', help='프로젝트 뿌리 (없으면 기록 뿌리의 위)')
     ap.add_argument('--fingerprint', metavar='경로', help='originals의 파일이나 폴더 (프로젝트 뿌리 기준)')
+    ap.add_argument('--show-ignored', action='store_true', help='제외된 보조 메타파일 경로를 요약 줄 아래에 출력한다')
     a = ap.parse_args(argv)
+    if a.fingerprint and a.show_ignored:
+        print('--show-ignored는 --fingerprint와 함께 쓸 수 없음')
+        return 2
     if not os.path.isdir(a.root):
         print(f'기록 뿌리가 없음: {a.root}')
         return 2
@@ -230,13 +273,17 @@ def main(argv=None):
         for p in found:
             print(f'- `{p}` {fingerprint(os.path.join(project, p))}')
         return 0 if found else 2
-    err, warn, seen = check(a.root, project)
+    err, warn, seen, ignored = check_with_ignored(a.root, project)
     for e in err:
         print('[오류]', e)
     for w in warn:
         print('[경고]', w)
     n = {k: sum(x[0] == k for x in seen) for k in 'PDWIQ'}
-    print('건수', ' '.join(f'{k} {v}' for k, v in n.items()), f'/ 오류 {len(err)} 경고 {len(warn)}')
+    suffix = f' (보조 제외 {len(ignored)}건)' if ignored else ''
+    print('건수', ' '.join(f'{k} {v}' for k, v in n.items()), f'/ 오류 {len(err)} 경고 {len(warn)}{suffix}')
+    if a.show_ignored:
+        for p in ignored:
+            print(f'[제외] {p}')
     return 1 if err else 0
 
 

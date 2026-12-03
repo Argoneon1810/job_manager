@@ -175,6 +175,103 @@ class T(unittest.TestCase):
     def test_no_root(self):
         self.assertEqual(cr.main(['/no/such/root']), 2)
 
+    def test_ignore_dirs_and_prefixes(self):
+        extra = {
+            'originals/vault/.obsidian/plugins/a/main.js': 'x',
+            'originals/vault/.obsidian/app.json': '{}',
+            'originals/__MACOSX/sub/._a.pdf': 'x',
+            'originals/.trash/old.md': 'x',
+            'originals/repo/.git/HEAD': 'ref',
+            'originals/~$이력서.docx': 'lock',
+            'originals/._포트폴리오.pdf': 'meta',
+        }
+        self.ok({}, extra)
+
+    def test_real_career_files_not_ignored(self):
+        for path in (
+            'originals/노트.md',
+            'originals/이력서.pdf',
+            'originals/자기소개서.hwp',
+            'originals/포폴.psd',
+            'originals/증명서.다운로드',
+        ):
+            self.warn(f'처리하지 않음: {path}', {}, {path: '내용'})
+
+    def test_registered_ignored_file_still_checked(self):
+        path = 'originals/vault/.obsidian/app.json'
+        self.ok(self.filed('원본', path), {path: '원본'})
+        self.err('원본이 바뀜', self.filed('원본', path), {path: '변경'})
+
+    def test_fingerprint_skips_ignored_files(self):
+        with tempfile.TemporaryDirectory() as top:
+            os.makedirs(os.path.join(top, 'career'))
+            for rel, body in (
+                ('originals/볼트/문서.md', '본문'),
+                ('originals/볼트/.obsidian/app.json', '{}'),
+                ('originals/볼트/~$임시.docx', 'lock'),
+            ):
+                p = os.path.join(top, rel)
+                os.makedirs(os.path.dirname(p), exist_ok=True)
+                with open(p, 'w', encoding='utf-8') as f:
+                    f.write(body)
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                code = cr.main([os.path.join(top, 'career'), '--fingerprint', 'originals/볼트/'])
+            self.assertEqual(code, 0)
+            self.assertEqual(cr.FILE.findall(out.getvalue()), [('originals/볼트/문서.md', hashlib.sha256('본문'.encode()).hexdigest())])
+
+    def test_summary_ignored_count_and_show_ignored(self):
+        with tempfile.TemporaryDirectory() as top:
+            base = {
+                'career/sources/P-0001.md': P,
+                'career/me/a.md': d(1),
+                'career/things/a.md': W,
+                'originals/볼트/.obsidian/a.json': '1',
+                'originals/볼트/.obsidian/sub/b.js': '2',
+                'originals/~$lock.docx': '3',
+            }
+            for k, v in base.items():
+                p = os.path.join(top, k)
+                os.makedirs(os.path.dirname(p), exist_ok=True)
+                with open(p, 'w', encoding='utf-8') as f:
+                    f.write(v)
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                code = cr.main([os.path.join(top, 'career'), '--show-ignored'])
+            self.assertEqual(code, 0)
+            text = out.getvalue()
+            self.assertIn('(보조 제외 3건)', text)
+            self.assertIn('[제외] originals/볼트/.obsidian/a.json', text)
+            self.assertIn('[제외] originals/볼트/.obsidian/sub/b.js', text)
+            self.assertIn('[제외] originals/~$lock.docx', text)
+
+    def test_summary_omits_ignored_when_zero(self):
+        with tempfile.TemporaryDirectory() as top:
+            for k, v in (('career/sources/P-0001.md', P), ('career/me/a.md', d(1)), ('career/things/a.md', W)):
+                p = os.path.join(top, k)
+                os.makedirs(os.path.dirname(p), exist_ok=True)
+                with open(p, 'w', encoding='utf-8') as f:
+                    f.write(v)
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                code = cr.main([os.path.join(top, 'career'), '--show-ignored'])
+            self.assertEqual(code, 0)
+            self.assertNotIn('보조 제외', out.getvalue())
+            self.assertNotIn('[제외]', out.getvalue())
+
+    def test_show_ignored_with_fingerprint_rejected(self):
+        with tempfile.TemporaryDirectory() as top:
+            os.makedirs(os.path.join(top, 'career'))
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                code = cr.main([os.path.join(top, 'career'), '--fingerprint', 'originals/', '--show-ignored'])
+            self.assertEqual(code, 2)
+
+    def test_private_in_tools_detected(self):
+        self.err('개인정보의 꼴', {}, {'tools/sample.py': 'phone = "' + '010' + '-1234-5678"\n'})
+        self.err('개인정보의 꼴', {}, {'tools/sub/a.py': 'mail = "user' + '@' + 'example.com"\n'})
+        self.ok({}, {'tools/sub/ok.py': 'mail = "noreply@example.com"\n'})
+
 
 if __name__ == '__main__':
     unittest.main()
