@@ -38,16 +38,23 @@ description: "사용자의 커리어 위키(career/)에 자료를 쌓고 점검�
 | 프로젝트 스킬 `llm-wiki-maintainer` | LLM 위키의 일반 운영 절차(입력·질의·점검) | 읽을 수 없으면 그 사실을 알리고 프로젝트 헌법과 이 스킬만으로 작업한다 |
 | 전역 스킬 `collect-sources` | 사실 점검이나 기업 조사로 외부 웹을 검색할 때 검색 규모를 사전 확정한다(§9) | 읽을 수 없으면 외부 웹 검색을 수행하지 않는다 |
 | 프로젝트 스킬 `interpret-career-record` | information 작성과 경험 발굴 면담을 담당한다 | 없으면 해당 작업을 수행하지 않고 스킬 부재를 알린다 |
+| 공용 포맷 해독 툴 (`tools/extract_source.py`) | 커리어 도메인 무관 특수 포맷(`.hwpx`·`.docx`·`.pptx`·`.zip`·`.mht`/`.mhtml` 내장, `.hwp`·`.psd`·`.doc` 선택 CLI)의 진단·임시 추출·정리 | `Python 3` 표준 라이브러리만으로 동작한다(`doctor`/`inspect`/`extract`/`cleanup`, §3·§12) |
+| 선택 외부 CLI (`rhwp`/`auto-hwp`, `photocraft-cli`, `soffice`) | `.hwp`, `.psd`, 구형 `.doc`의 텍스트·메타·미리보기·PDF 변환 | 미설치 시에도 기본 포맷은 `Python 3`로 동작하며, 해당 포맷만 종료 코드 `3`으로 우아하게 강등된다(`못 읽은 것` 기록 후 1회 안내) |
 
-## 3. 점검용 읽기 전용 명령
+## 3. 명령 모음
 
-파일을 변경하지 않는 읽기 전용 명령이다. 검사 스크립트가 §16 항목을 자동 점검하며, 아래 `grep`/`comm` 명령은 Python을 쓸 수 없을 때 수동 확인용이다.
+### 점검용 읽기 전용 명령
+
+영구 산출물을 남기지 않는 점검 명령이다(`inspect`의 200MB 이하 압축 중첩 `.zip` 일시 스풀링은 `try/finally`로 즉시 삭제). 검사 스크립트가 §16 항목을 자동 점검하며, 아래 `grep`/`comm` 명령은 Python을 쓸 수 없을 때 수동 확인용이다.
 
 ```sh
 S=.claude/skills/career-record-keeper/scripts            # Antigravity는 .agents/skills/…
 python -X utf8 $S/check_records.py career                # 검사. 미처리 원본, 변조된 원본도 검출
+python -X utf8 $S/check_records.py career --show-ignored # 보조 메타파일 제외 목록([제외] originals/...) 함께 출력
 python -X utf8 $S/check_records.py career --fingerprint "originals/<폴더나 파일>"   # 자료 문서의 "## 파일"에 그대로 적을 줄
 python -X utf8 $S/test_check_records.py                  # 스크립트 수정 후 단위 테스트
+python -X utf8 tools/extract_source.py doctor            # 지원 포맷·선택 CLI 탐지 상태·잔존 임시 폴더 진단
+python -X utf8 tools/extract_source.py inspect "originals/<파일>"   # 포맷·가용성·.zip 내부 목록 사전 조회
 
 cp -n "<건네받은 경로>" "originals/<자료 이름>/"          # 프로젝트 외부 파일 복사(덮어쓰기 금지). 프로젝트 내부 파일은 mv -n
 cmp "<건네받은 경로>" "originals/<자료 이름>/<파일>"       # 복사본 일치 확인. -n은 동명 파일이 있으면 무시하므로 반드시 확인
@@ -57,8 +64,18 @@ grep -rhoE '^#+ [PDWIQ]-[0-9]{4}' $WIKI | grep -oE '[PDWIQ]-[0-9]{4}' | sort | u
 comm -23 <(grep -rhoE '[PDWIQ]-[0-9]{4}' $WIKI | sort -u) \
          <(grep -rhoE '^#+ [PDWIQ]-[0-9]{4}' $WIKI | grep -oE '[PDWIQ]-[0-9]{4}' | sort -u)   # 존재하지 않는 번호 참조
 ls career/sources | wc -l; grep -rhE '^### D-' career/me career/things | wc -l     # 자료 수, 기재 수
-grep -rnE '01[0-9][- ]?[0-9]{3,4}[- ]?[0-9]{4}|[0-9]{6}-[1-4][0-9]{6}|[^ ]+@[^ ]+\.[a-z]+' .claude/skills .agents/skills docs/concepts CLAUDE.md AGENTS.md   # 외부 공개 파일 내 개인정보 형식 검출 (내부 career/ 제외)
+grep -rnE '01[0-9][- ]?[0-9]{3,4}[- ]?[0-9]{4}|[0-9]{6}-[1-4][0-9]{6}|[^ ]+@[^ ]+\.[a-z]+' .claude/skills .agents/skills docs/concepts tools CLAUDE.md AGENTS.md   # 외부 공개 파일 내 개인정보 형식 검출 (내부 career/ 제외)
 diff -r .claude/skills/career-record-keeper .agents/skills/career-record-keeper     # 두 사본 일치 확인
+```
+
+### 격리 임시 추출·정리 명령
+
+저장소 밖 OS 임시 폴더(`job-manager-extract-*`)에 추출 산출물을 생성하고 읽기·대조 뒤 삭제하는 명령이다.
+
+```sh
+python -X utf8 tools/extract_source.py extract "originals/<파일>" --mode auto --json
+python -X utf8 tools/extract_source.py extract "originals/<아카이브>.zip" --entry "<vpath>" --ext .md,.txt,.pdf --json
+python -X utf8 tools/extract_source.py cleanup "<temp_dir>"   # 3중 검증(접두사·마커·저장소 외부) 통과 폴더만 삭제
 ```
 
 ## 4. 차례
@@ -276,6 +293,17 @@ information을 작성하고 확인받는 일은 스킬 `interpret-career-record`
 
 진행 기준은 대장 문서의 `상태`와 `적은 데까지` 필드다. 작업을 이어받는 세션은 끝난 단계를 반복하지 않고 `적은 데까지`의 다음 구간부터 이어 가며, 중단된 구간은 이미 적힌 항목과 대조해 빠진 내용만 추가한다. 사용자에게 이미 들은 내용을 다시 묻지 않는다. 두 세션이 같은 기록을 동시에 수정하지 않는다. 번호가 겹쳤으면 나중 항목을 새 번호로 바꾼다.
 
+### 특수 포맷 해독 절차 (`tools/extract_source.py`)
+
+내장 읽기 도구로 바로 열 수 없는 특수 포맷(`.hwp`, `.hwpx`, `.psd`, `.docx`, `.pptx`, `.zip`, `.mht`/`.mhtml`, `.doc`)은 `tools/extract_source.py`로 OS 임시 폴더에 해독해 읽는다. 평문 `.url`은 내장 읽기 도구로 직접 읽는다.
+
+- **사전 판별(트리아지·`for-agent/` 판별 시)**: 바로 건네받거나 `for-agent/`에 들어온 특수 포맷 파일의 성격을 판별할 때도 원본 파일을 수정·이동하지 않고 `tools/extract_source.py inspect`/`extract` → `cleanup`을 사용할 수 있다(원본 SHA-256 해시 등록은 `originals/` 확정 후 수행한다).
+1. 특수 포맷 파일이 `originals/`에 확정되면 원본 파일 자체의 SHA-256 해시를 먼저 대장 `## 파일`에 등록한다(`--fingerprint`).
+2. `tools/extract_source.py inspect`로 지원 상태(대용량 `.zip`은 내부 목록·크기)를 확인한 뒤 `tools/extract_source.py extract`로 OS 임시 폴더에 해독한다(대용량 `.zip`은 `--entry`/`--ext`로 필요한 파일만 선택 추출). 종료 코드에 따라 아래 분기 중 하나를 수행한다:
+   - **종료 코드 `0`(성공)**: 임시 폴더의 산출물을 읽고 원본과 대조한다. HWP 표·레이아웃 누락이 우려되면 `--mode both`로 생성된 임시 PDF와 대조하고, PSD는 `metadata.json`(레이어 텍스트·구조)과 `preview.png`를 함께 읽으며(대형 PSD는 `--mode text`로 먼저 확인 가능), `.zip` 내부 파일(2단 중첩 `.zip`·Notion DB `.csv` 포함)은 출처를 `P-xxxx (outer.zip!/inner.zip!/상대경로)`로 적는다. `.zip` 해제물 안에 특수 포맷(`.docx`/`.hwp`/`.pptx`/`.psd`)이 있으면 해당 해제본에 `extract`를 연쇄 호출해 읽고 출처는 바깥 기준 `P-xxxx (outer.zip!/...)`로 남긴다. `warnings`에 임베디드 이미지·차트 감지 경고가 있으면 필요 시 원본 확인 또는 `못 읽은 것`에 기록한다. 읽기·대조를 마치면 생성된 모든 임시 폴더(연쇄 추출 폴더 포함)를 `tools/extract_source.py cleanup <temp_dir>`로 삭제한다.
+   - **종료 코드 `3`(선택 외부 CLI 미설치)**: 임시 폴더가 생성되지 않으므로 `cleanup` 없이 종료한다. 내용을 추측하지 않고 대장의 `못 읽은 것`에 사유·필요 도구를 기록하며, ⑤ 완료 보고에서 설치 방법 또는 PDF/PNG 수동 변환 대안을 한 번 안내한다.
+   - **종료 코드 `1`(실행·파싱·보안 한도 실패)**: 스크립트가 자체 임시 폴더를 이미 삭제하고 `"out_dir": null`을 반환하므로, 대장의 `못 읽은 것`에 오류 사유를 기록한다.
+
 ### 질문하는 경우
 
 허용되는 경우는 아래 한 가지뿐이며, 한 번에 하나만 묻는다.
@@ -424,10 +452,10 @@ career/
 3. `맞음`·`고침`·`아님` 상태에 P-번호가 있고, 해당 P 문서에 `원문` 경로가 있다.
 4. 근거 D에 `어긋남`이 있는데 상태가 `맞음`인 information이 없다.
 5. 대장(`sources/`)의 `자리` 필드에 적힌 경로에 실제 파일이 존재한다.
-6. 전화번호·이메일·주민등록번호 형식, 이름·주소·민감정보가 **외부**(공개 브랜치 문서, 스킬, 커밋 메시지)에 포함되지 않는다.
+6. 전화번호·이메일·주민등록번호 형식, 이름·주소·민감정보가 **외부**(공개 브랜치 문서, 스킬, `tools/`, 커밋 메시지)에 포함되지 않는다.
 7. `.claude/skills/`와 `.agents/skills/` 두 사본이 완전히 일치한다.
 8. 종류가 `있었던 일`인 D에 `점검` 필드가 있고, `증빙됨`·`들어맞음`에는 대조 대상이 명시되어 있다. `index.md`의 건수가 실제 건수와 일치하며 끊긴 링크가 없다.
-9. `originals/`의 모든 파일이 대장 문서에 등록되어 있고 SHA-256 해시(지문)가 일치한다. 처리 시작한 자료는 모두 `끝남` 상태다. `for-agent/`나 `legacy/`를 근거로 인용하는 항목이 없다.
+9. `originals/`의 모든 파일(보수적 보조 메타파일 제외: 디렉터리 `.obsidian`·`__MACOSX`·`.trash`·`.git`, 파일 `Thumbs.db`·`desktop.ini`·`.DS_Store`·`.gitkeep`, 접두사 `~$`·`._`)이 대장 문서에 등록되어 있고 SHA-256 해시(지문)가 일치한다. 제외한 보조 파일 건수는 요약 줄 끝에 `(보조 제외 N건)`으로 표시하며 `--show-ignored`로 프로젝트 루트 기준 전체 제외 목록(`[제외] originals/...`)을 감사할 수 있다(`--fingerprint`와 동시 지정 시 종료 코드 `2` 거부). 이미 `## 파일`에 수동 등록된 파일은 제외 규칙과 무관하게 해시 검증을 유지한다. 처리 시작한 자료는 모두 `끝남` 상태다. `for-agent/`나 `legacy/`를 근거로 인용하는 항목이 없다.
 
 **수정 명세.** `scripts/check_records.py`. 인자는 기록 루트 경로(`career`), Python 표준 라이브러리만 사용, UTF-8 출력, `--help`는 종료 코드 0이며 경고가 없어야 한다.
 
@@ -437,7 +465,7 @@ career/
 - 특정 항목의 형식이 깨져도 중단하지 않고 해당 항목만 오류로 보고한 뒤 나머지를 계속 검사한다. 기록 루트 폴더가 없으면 부재를 알리고 종료 코드 2로 종료한다.
 - 종료 코드: `0` 문제없음(경고만 있는 경우 포함), `1` 오류 있음, `2` 인자·경로 오류.
 - 단위 테스트(가상 기록으로 검증): 정상 기록 통과 / 없는 번호 참조 / 번호 중복 / 필수 필드 누락 / D·W 외의 번호를 근거로 인용 / 근거 없음 / 점검된 D 없이 `서술`만 근거 / `쓴 이`와 `말마디 대조` 불일치 / 확인 상태에 P-번호 누락 / 확인 P-번호에 원문 없음 / 근거에 어긋남 있는데 `맞음`(경고) / 전화번호·이메일·주민등록번호 형식 / `자리` 경로에 파일 없음(경고) / 두 사본 불일치(경고) / 한 건 파손 시 나머지 계속 검사 / 기록 루트 없음(종료 코드 2).
-- 항목 9의 각 조건도 개별 테스트한다. 스크립트를 수정하면 두 사본(`.claude/`, `.agents/`)을 동일하게 맞춘다.
+- 항목 9의 각 조건과 보조 메타파일 제외·`--show-ignored`·`tools/` 개인정보 검출도 개별 테스트한다(`test_check_records.py` 42건, 공용 포맷 툴은 `tools/test_extract_source.py`). 스크립트를 수정하면 두 사본(`.claude/`, `.agents/`)을 동일하게 맞춘다.
 - `misses.md`와 이 절의 "왜 두는가"는 삭제하지 않는다. 스크립트는 번호와 형식만 검증한다. 문장이 근거에서 도출되었는지는 말마디 대조가, 원문을 정확히 읽었는지는 §12 ④ 재확인이, 실제 본인에게 맞는 설명인지는 사용자만 판단할 수 있다.
 
 ## 17. 위험 관리와 긴 자료

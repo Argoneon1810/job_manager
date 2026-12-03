@@ -12,7 +12,17 @@
 |---|---|
 | Claude Code 또는 Antigravity | 이 폴더의 스킬과 헌법(`CLAUDE.md` = `AGENTS.md`)을 읽고 작업하는 에이전트 |
 | git (Windows는 Git Bash 함께 설치) | 기록 이력 관리 및 개인 기록의 외부 유출을 막는 git 훅 실행 |
-| Python 3 | 위키 형식과 근거 무결성을 검사하는 스크립트 실행 |
+| Python 3 | 위키 무결성 검사(`check_records.py`) 및 내장 특수 포맷 해독(`tools/extract_source.py` — `.hwpx`, `.docx`, `.pptx`, `.zip` 2단 중첩 포함, `.mht`/`.mhtml`) 실행 |
+
+**선택 외부 CLI 도구(없어도 기본 포맷은 그대로 동작합니다):**
+
+| 도구 | 지원 포맷 | 환경 변수 재정의 | 미설치 시 동작 |
+|---|---|---|---|
+| `rhwp` 또는 `auto-hwp` | `.hwp`, `.hwpx`(레이아웃 PDF) | `JOB_MANAGER_RHWP`, `JOB_MANAGER_AUTO_HWP` | `.hwpx`는 Python 내장 파서로 자동 폴백, `.hwp`는 `못 읽은 것` 기록 + PDF 수동 변환 안내 |
+| `photocraft-cli` | `.psd`(레이어 JSON + PNG) | `JOB_MANAGER_PHOTOCRAFT_CLI` | `못 읽은 것` 기록 + PNG 수동 내보내기 안내 |
+| `soffice` (LibreOffice) | 구형 `.doc`(PDF 변환) | `JOB_MANAGER_SOFFICE` | `못 읽은 것` 기록 + `.docx`/`.pdf` 수동 저장 안내 |
+
+외부 CLI는 `환경 변수 → PATH → OS 표준 설치 위치(Windows/macOS LibreOffice, ~/.cargo/bin)` 순서로 자동 탐지하며, 현재 기기의 준비 상태는 `python -X utf8 tools/extract_source.py doctor`로 확인할 수 있습니다.
 
 ## 2. 처음 설정하기
 
@@ -39,7 +49,7 @@
 
 | 브랜치 | 포함되는 파일 | 원격 푸시 |
 |---|---|---|
-| `main` | 하네스 본체(헌법, 스킬, 훅, README, 빈 폴더) | 가능 |
+| `main` | 하네스 본체(헌법, 스킬, 공용 `tools/`, 훅, README, 빈 폴더) | 가능 |
 | `personal/<이름>` | 하네스 본체 + 개인 기록(`career/`) | git 훅이 차단 |
 
 - 원본 파일(`originals/`, `for-agent/`)은 어느 브랜치에도 커밋되지 않고 이 기기에만 남습니다. 백업은 직접 챙겨야 합니다.
@@ -70,8 +80,9 @@ sh .githooks/test_hooks.sh
 
 ## 6. 알려진 한계와 향후 패치 과제
 
-- **특수 문서·이미지 포맷(`.hwp`, `.psd`, `.docx`/`.doc`, `.pptx`, `.zip` 등) 처리용 CLI 도구 체계 부재**: 현재 하네스는 `Python 3`와 에이전트 내장 읽기 도구(텍스트·마크다운·이미지·PDF)만 전제합니다. `.hwp`(예: `rhwp`)나 `.psd`(예: `photocraft`) 등 특수 포맷을 해독하는 외부 CLI 도구가 하네스 안에 제공되지 않으며, 이를 배치·탐지할 경로 규약, 호출 절차를 담은 스킬, 필수·선택 의존성 명세도 아직 정의되어 있지 않습니다. 현재는 사용자 개인 환경에 설치된 도구를 임시로 활용하거나 `못 읽은 것`으로 남겨야 하므로, 추후 도구 경로 규약·의존성 명세·전용 읽기 절차를 하네스에 패치해야 합니다.
-- **원본 폴더 검사 스크립트(`check_records.py`)의 보조 메타파일 필터링 한계**: `originals/`에 노트 앱 볼트(`.obsidian/` 플러그인·테마·폰트 등)나 오피스 임시 잠금 파일(`~$*`)이 함께 들어오면 현재 제외 목록(`Thumbs.db`, `desktop.ini`, `.DS_Store`, `.gitkeep`)에 걸리지 않아 모두 미처리 원본 경고로 보고됩니다. 추후 제외 규칙과 볼트 단위 취급 기준을 보완해야 합니다.
+- **Notion 페이지 직접 수집 미포함 (향후 통합 예정)**: Notion 페이지 내용을 수정 없이(읽기 전용) Notion MCP 없이 직접 수집하는 기능은 별도 읽기 전용 수집 스킬이 완성된 뒤 통합할 예정입니다. 그전까지는 Notion에서 `Markdown & CSV`로 내보낸 `.zip`(2단 중첩 `.zip` 포함)·`.md`·`.pdf` 파일을 `originals/`에 넣어 `tools/extract_source.py`로 처리할 수 있습니다.
+- **선택 외부 CLI 미설치 환경의 바이너리 포맷 제약**: `.hwp`, `.psd`, 구형 `.doc`의 자동 해독은 위 §1의 선택 외부 CLI(`rhwp`/`auto-hwp`, `photocraft-cli`, `soffice`) 설치를 전제합니다. 미설치 기기에서는 추측·날조 없이 `못 읽은 것`으로 기록하고 PDF/PNG 수동 변환 대안을 안내합니다.
+- **이미지 OCR 미내장**: 스캔 이미지나 `.psd` 미리보기 `.png`의 글자 인식은 에이전트 내장 시각 읽기 도구에 맡기며 별도 OCR 엔진을 동봉하지 않습니다.
 
 ## 7. 출처와 크레딧
 
