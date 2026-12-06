@@ -12,7 +12,7 @@
 - **Repository**: https://github.com/Paramchoudhary/ResumeSkills
 - **Pinned Commit**: `74ae19e7c62b0516d1c298328e5544976c12da5d` (확인일: `2026-12-06`)
 - **확인 시점 라이선스 및 활용 범위**: MIT License. 허용 범위 내에서 공고 요구사항 분리, 면접·추천인·제안 비교 절차 요소를 참고·재구성함.
-- **참고 영역**: `career-record-keeper` §15 (`job-description-analyzer`), `tailor-application` §14, `prepare-interview` §14, `weigh-career-options` §14
+- **참고 영역**: `career-record-keeper` §15 (`job-description-analyzer`), `tailor-application` §14, `prepare-interview` §13, `weigh-career-options` §12
 
 ```text
 MIT License
@@ -42,7 +42,7 @@ SOFTWARE.
 - **Repository**: https://github.com/poferraz/career-ops
 - **Pinned Commit**: `c682a846df070d3028420df298d608a9aa1b111f` (확인일: `2026-12-06`)
 - **확인 시점 라이선스 및 활용 범위**: MIT License. 허용 범위 내에서 외부 문서 불신·미확인 수치 분리, 요구×증거×빈틈 대조, 면접·진로 의사결정 절차 요소를 참고·재구성함.
-- **참고 영역**: `career-record-keeper` §15, `tailor-application` §14, `prepare-interview` §14, `weigh-career-options` §14
+- **참고 영역**: `career-record-keeper` §15, `tailor-application` §14, `prepare-interview` §13, `weigh-career-options` §12
 
 ```text
 MIT License
@@ -72,7 +72,7 @@ SOFTWARE.
 - **Repository**: https://github.com/varunr89/resume-tailoring-skill
 - **Pinned Commit**: `9a4a0f20f5983d1b533627b8c5191acd1ca0cd89` (확인일: `2026-12-06`)
 - **확인 시점 라이선스 및 활용 범위**: MIT License. 허용 범위 내에서 공고 맞춤 분기 질문 및 다중 공고 준비 절차 요소를 참고·재구성함.
-- **참고 영역**: `tailor-application` §14, `prepare-interview` §14
+- **참고 영역**: `tailor-application` §14, `prepare-interview` §13
 
 ```text
 MIT License

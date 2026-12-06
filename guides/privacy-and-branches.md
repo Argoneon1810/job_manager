@@ -12,7 +12,7 @@
 |---|---|---|---|
 | `main` (공유용 브랜치) | 하네스 본체(`AGENTS.md`, `CLAUDE.md`, `.claude/skills/`, `.agents/skills/`, `tools/`, `guides/`, `.githooks/`, `README.md`, `LICENSE`, `THIRD_PARTY_NOTICES.md`, 빈 폴더 `.gitkeep`) | 가능 | 개인 기록·대화 선호 없음 |
 | `personal/<이름>` (개인 브랜치) | `main` 내용 + 개인 커리어 위키(`career/`, 개인 노하우 팩 `career/knowhow/` 포함) + 대화·전달 선호(`preferences/communication.md`) | **git 훅이 차단** | 로컬 전용. 원격 어디에도 푸시하지 않음 |
-| 커밋 제외 폴더 (로컬 디스크 전용) | `originals/`, `for-agent/`, `legacy/` | 커밋 자체가 차단 | 어느 브랜치에도 커밋되지 않으므로 **원본 백업은 직접 관리** |
+| 커밋 제외 폴더 (로컬 디스크 전용) | `originals/`, `for-agent/`, `legacy/` | `.gitignore` 무시 · 공개 브랜치 커밋 및 모든 원격 푸시 훅 차단 | `personal/*`에서 `git add -f` 강제 커밋은 훅이 막지 않으므로 강제 추가하지 말 것. 원격에 올라가지 않으니 **원본 백업은 직접 관리** |
 
 - `career/`와 `preferences/`는 `.gitignore`에 등록되어 `git add .` 실수로 섞이지 않습니다. 개인 브랜치에서만 에이전트가 경로를 지정해 `git add -f`로 추적합니다.
 - 비공개 취업특강·내부 교육자료·출처 불명 작성 가이드는 `career/things/`에 적재한 뒤 `build-knowhow-pack`으로 개인 브랜치 전용 `career/knowhow/` 노하우 팩으로 가공해 쓸 수 있습니다. 이 노하우 팩은 `main`에 승격하거나 수동 발췌 복붙하지 않습니다.
@@ -24,7 +24,7 @@
 훅을 켜 두면(`git config core.hooksPath .githooks`) 아래 4가지를 자동으로 막습니다.
 
 1. **`main` 등 `personal/*` 외 브랜치 커밋 차단 (`pre-commit`)**: `career/`, `preferences/`, `originals/`, `for-agent/`, `legacy/`, `docs/`, `.agents/overrides/` 파일의 커밋 차단(빈 폴더 유지용 `.gitkeep`만 예외).
-2. **`main` 등에 개인 브랜치 병합 차단 (`pre-merge-commit`)**: 개인 기록이 담긴 `personal/*` 브랜치를 공유 브랜치로 합치는 병합 차단.
+2. **`main` 등에 개인 브랜치 병합 커밋 차단 (`pre-merge-commit`)**: 개인 기록이 담긴 `personal/*` 브랜치를 공유 브랜치로 합치는 병합 커밋 차단(Git 특성상 Fast-Forward 병합 시에는 `pre-merge-commit`이 호출되지 않으며, 이후 `pre-push`가 이력 전체를 검사해 원격 푸시를 차단).
 3. **개인 브랜치 및 개인 기록 이력 푸시 차단 (`pre-push`)**: `personal/*` 브랜치 자체와, 브랜치 이름을 바꾸더라도 이력에 개인 경로 파일이 포함된 푸시 모두 차단.
 4. **민감 패턴 차단 (`pre-commit`)**: 공개 대상 파일에 전화번호·주민등록번호·일반 이메일 형식이 들어가면 차단(`noreply` 주소 등 예외 처리).
 
