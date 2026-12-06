@@ -1,0 +1,30 @@
+{
+  "job-manager-privacy-guard": {
+    "SessionStart": [
+      {
+        "type": "command",
+        "command": "python -X utf8 ../tools/session_guard.py --hook antigravity --event session-start",
+        "timeout": 10
+      }
+    ],
+    "PreInvocation": [
+      {
+        "type": "command",
+        "command": "python -X utf8 ../tools/session_guard.py --hook antigravity --event prompt",
+        "timeout": 10
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python -X utf8 ../tools/session_guard.py --hook antigravity --event pre-tool",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}

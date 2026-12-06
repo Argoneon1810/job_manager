@@ -20,14 +20,14 @@ while read -r local_ref local_sha remote_ref remote_sha; do
         commits=$(git rev-list "$remote_sha..$local_sha")
     fi
 
-    bad=$(git ls-tree -r --name-only "$local_sha" | personal_only)
+    bad=$(git ls-tree -r --name-only "$local_sha" | forbidden_push_paths)
     for c in $commits; do
         bad="$bad
-$(git diff-tree --no-commit-id --name-only -r --root "$c" | personal_only)"
+$(git diff-tree --no-commit-id --name-only -r --root "$c" | forbidden_push_paths)"
     done
     bad=$(echo "$bad" | sed '/^$/d' | sort -u)
     if [ -n "$bad" ]; then
-        echo "막음: $local_ref 의 이력이나 트리에 개인 기록이 있다." >&2
+        echo "막음: $local_ref 의 이력이나 트리에 개인 기록 또는 커밋 금지 파일이 있다." >&2
         echo "$bad" | head -20 | sed 's/^/  /' >&2
         status=1
     fi

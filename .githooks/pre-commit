@@ -3,6 +3,15 @@
 . "$(dirname "$0")/lib.sh"
 
 branch=$(git symbolic-ref --short -q HEAD)
+
+never=$(git diff --cached --name-only --diff-filter=ACMR | never_commit_only)
+if [ -n "$never" ]; then
+    echo "막음: '$branch' 브랜치를 포함해 어느 브랜치에도 로컬 고위험 설정을 커밋하지 않는다." >&2
+    echo "$never" | sed 's/^/  /' >&2
+    echo "이 파일은 로컬 전용이며 git에 추적하지 않는다(헌법 §1)." >&2
+    exit 1
+fi
+
 if is_personal_branch "$branch"; then
     exit 0
 fi

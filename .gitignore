@@ -14,6 +14,9 @@ legacy/
 docs/
 .agents/overrides/
 
+# 로컬 전용 고위험 설정 (어느 브랜치에도 커밋·푸시하지 않는다)
+.job-manager.risk.json
+
 # Python 바이트코드
 __pycache__/
 *.pyc

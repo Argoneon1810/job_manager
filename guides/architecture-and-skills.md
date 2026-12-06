@@ -72,6 +72,7 @@ flowchart TD
 
 - **두 벌 동기화 및 검증 범위**: Claude Code(`.claude/skills/`)와 개방형 규약 경로(`.agents/skills/`)에 동일한 사본을 유지합니다. 스킬을 고칠 때는 `.claude/skills/`를 기준으로 수정한 뒤 `.agents/skills/`와 일치시킵니다. `.agents/`·`AGENTS.md`를 지원하는 다른 에이전트에서도 동작할 수 있으나, 제작자가 실제로 테스트한 범위는 **Claude Code와 Google Antigravity** 두 가지입니다(타 에이전트에서는 전용 라이프사이클 훅 등 일부 자동화 기능이 동작하지 않을 수 있습니다).
 - **단독 동작 · 전역 환경 병행**: 별도 전역 웹 검색·작업 관리 스킬이 없어도 프로젝트 헌법 `### 4.1` 공통 4대 안전선과 각 스킬의 탐색 상한만으로 자립 동작합니다. 사용자의 전역 스킬이나 전역 헌법이 함께 있는 환경에서는 충돌 없이 병행하며, 규칙이 부딪히면 더 엄격한 안전 규칙을 적용하고 알립니다.
+- **공용 도구 및 세션 가드 계층 (`tools/`, `.claude/settings.json`, `.agents/hooks.json`)**: `tools/extract_source.py` + `tools/format_extractors/`가 특수 문서 포맷 해독을 맡고, `tools/session_guard.py` + `tools/guards/`(`contracts`, `config`, `state`, `path_guard`, `policy`, `adapters`)가 Claude Code(`.claude/settings.json`)·Google Antigravity(`.agents/hooks.json`)의 세션 시작 개인정보 보호 가드와 로컬 고위험 설정(`.job-manager.risk.json`)·훅 코드 자가 보호를 맡습니다(전부 Python 3 표준 라이브러리 전용).
 - **권위 우선순위 (6단계 단일 사슬)**: `프로젝트 헌법(§1~§4.1) > 공개 스킬 불변 안전장치 > 지원처 전용 things/(지원 방법) > 개인 범용 노하우 팩(career/knowhow/) > 대화·전달 선호(preferences/communication.md) > 공개 스킬의 순수 기본 작성 관행`.
 
 ---

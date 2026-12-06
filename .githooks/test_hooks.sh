@@ -67,5 +67,18 @@ echo 껍데기3 >> README.md; git commit -qam 껍데기3
 check block "main에 preferences/ 전용 personal 합치기" git merge -q --no-edit personal/pref-only
 git merge --abort >/dev/null 2>&1
 
+echo '{}' > .job-manager.risk.json; git add -f .job-manager.risk.json
+check block "main: .job-manager.risk.json 커밋" git commit -qm risk
+git reset -q HEAD
+git switch -q -c personal/risk-test main
+git add -f .job-manager.risk.json
+check block "personal: .job-manager.risk.json 커밋" git commit -qm risk
+git reset -q HEAD
+git switch -q -c risk-leak main
+git add -f .job-manager.risk.json
+git commit -q --no-verify -m "test: risk leak"
+check block "비-personal 브랜치에 .job-manager.risk.json 이력 올리기" git push -q origin risk-leak
+git switch -q main
+
 [ $fail -eq 0 ] && echo "모두 통과" || echo "실패한 것이 있음"
 exit $fail
