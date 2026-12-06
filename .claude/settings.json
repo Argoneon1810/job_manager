@@ -10,7 +10,7 @@
           },
           {
             "type": "command",
-            "command": "python -X utf8 tools/session_guard.py --hook claude --event session-start",
+            "command": "python -X utf8 \"$CLAUDE_PROJECT_DIR/tools/session_guard.py\" --hook claude --event session-start",
             "timeout": 10
           }
         ]
@@ -21,7 +21,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python -X utf8 tools/session_guard.py --hook claude --event prompt",
+            "command": "python -X utf8 \"$CLAUDE_PROJECT_DIR/tools/session_guard.py\" --hook claude --event prompt",
             "timeout": 10
           }
         ]
@@ -33,7 +33,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python -X utf8 tools/session_guard.py --hook claude --event pre-tool",
+            "command": "python -X utf8 \"$CLAUDE_PROJECT_DIR/tools/session_guard.py\" --hook claude --event pre-tool",
             "timeout": 10
           }
         ]

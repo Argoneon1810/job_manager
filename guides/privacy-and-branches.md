@@ -80,7 +80,7 @@
 | **Google Antigravity** | `.agents/hooks.json` | 세션 시작 시 배너(`metadata.user_markdown`, 0토큰)로 사전 안내 → **1턴에 파일 첨부 없이 순수 확인어**(`확인`, `확인했습니다`, `동의`, `ack`, `ok` 등)만 보내면 즉시 `ack` 발급 후 개시. 일반 1턴 입력은 모델 전송 없이 즉시 `terminate`하며, 1턴 입력이 대화 기록에 남는 특성상 해당 세션을 영구 봉인(`tainted`)하므로 새 세션을 열어 `확인`으로 시작 |
 
 - **도구 이중 방어 (`PreToolUse`)**: `ack` 확인 전 모든 도구 실행을 차단하며, 확인 이후에도 에이전트가 가드 설정·상태·훅 코드를 임의로 해제하지 못하도록 보호합니다.
-- **상태 파일 위치**: `<git-common-dir>/job-manager-guards/`(비-git 복사본은 OS 임시 폴더)에 세션별 `notified`·`ack`·`tainted` 파일과 `guard-failures.log`를 저장합니다. `notified`는 7일, `ack`는 마지막 사용 후 90일 미사용 시 `SessionStart`에서 정리되며, `tainted-*`는 안전을 위해 자동 삭제하지 않습니다(이미 닫은 과거 세션의 `tainted-*`가 많이 쌓이면 사용자가 직접 지울 수 있습니다).
+- **상태 파일 위치**: `<git-common-dir>/job-manager-guards/`(비-git 복사본은 OS 임시 폴더)에 세션별 `notified`·`ack`·`tainted` 파일과 `guard-failures.log`를 저장합니다. `notified`는 7일, `ack`는 마지막 사용 후 90일 미사용 시 `SessionStart`에서 정리되며(90일 넘게 방치된 Antigravity 대화를 재개하면 새 세션으로 간주되므로 새 세션을 열어 시작하세요), `tainted-*`는 안전을 위해 자동 삭제하지 않습니다(이미 닫은 과거 세션의 `tainted-*`가 많이 쌓이면 사용자가 직접 지울 수 있습니다).
 
 ### 5.2 로컬 고위험 설정 (`.job-manager.risk.json`, 선택 사항)
 
@@ -102,7 +102,7 @@
 ### 5.3 세션 가드 훅의 한계
 
 - **OS 샌드박스가 아님**: 셸 명령 보호는 실수·편향 우회를 막는 페일세이프이며, 악의적 난독화까지 막는 OS 수준 샌드박스가 아닙니다.
-- **Antigravity 워크스페이스 훅 `fail-open` 및 페이로드 한계**: Antigravity 공식 규격상 Python 미설치·프로세스 크래시·타임아웃 시 훅이 통과(`fail-open`)할 수 있으며, `PreInvocation` 페이로드에 첨부 파일 목록 필드가 없어 1턴에 민감 파일을 첨부하면서 동시에 `확인`만 보내는 실수는 훅이 기계적으로 감지하지 못합니다. 반드시 첨부 없이 `확인`만 먼저 입력해 세션을 여세요.
+- **Antigravity 워크스페이스 훅 `fail-open` 및 페이로드 한계**: Antigravity 공식 규격상 Python 미설치·프로세스 크래시·타임아웃 시 훅이 통과(`fail-open`)할 수 있으며, `PreInvocation` 페이로드에 첨부 파일 목록 필드가 없어 1턴에 민감 파일을 첨부하면서 동시에 `확인`만 보내는 실수는 훅이 기계적으로 감지하지 못합니다. 반드시 첨부 없이 `확인`만 먼저 입력해 세션을 여세요. 또한 하위 세션 `ack` 상속에 쓰는 `rootConversationId`는 실측 런타임 필드이므로 향후 하네스 업데이트로 누락되면 안전 쪽(`conversationId` 폴백 + `guard-failures.log` 진단 기록)으로 동작해 하위 세션이 차단될 수 있습니다.
 - **미검증 타 에이전트**: Claude Code와 Google Antigravity 외의 에이전트에서는 네이티브 라이프사이클 훅이 자동 동작하지 않을 수 있습니다. 이 경우 프로젝트 헌법(`AGENTS.md` §4.1)에 따라 에이전트가 첫 작업 전 1회 고지·확인하도록 이중화되어 있으나, 자동 차단 강제력은 제공되지 않습니다.
 - **세션 중반 인박스 투입**: 세션 시작 1회 확인을 통과한 뒤 같은 세션 중반에 새로 넣는 `originals/`·`for-agent/` 파일은 추가 차단 훅이 발동하지 않으므로, 투입 전에 아래 체크리스트로 먼저 마스킹하세요.
 

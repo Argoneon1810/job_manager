@@ -9,8 +9,8 @@ personal_only() {
     grep -E "$PERSONAL_PATHS" | grep -vE '(^|/)\.gitkeep$'
 }
 
-# 브랜치 불문(main, personal/* 모두) 커밋·푸시 금지 경로.
-NEVER_COMMIT_PATHS='^\.job-manager\.risk\.json$'
+# 브랜치 불문(main, personal/* 모두) 커밋·푸시 금지 경로(루트 및 하위 경로 모두).
+NEVER_COMMIT_PATHS='(^|/)\.job-manager\.risk\.json$'
 
 never_commit_only() {
     grep -E "$NEVER_COMMIT_PATHS"
