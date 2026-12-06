@@ -64,7 +64,7 @@ flowchart TD
 | ② 이해하기 | `interpret-career-record` | 사람 설명(information) 작성·확인, 경험 발굴 면담 | `career/synthesis/` |
 | ③ 지원 글 | `tailor-application` | 공고별 매칭, comprehension, `materials.md` 작성, 4렌즈 분리 리뷰(A 사실→B 외부 독자→C 양식·노하우→D 문체), 선택 `submitted.md` 보관 | `career/tailored/<지원할 곳>/` |
 | ④ 면접 준비 | `prepare-interview` | 실제 제출본(`originals/`·`submitted.md` 우선순위)·배경 기반 예상 질문, 답변 재료, 모의 연습, 역질문 | `career/tailored/<지원할 곳>/` |
-| ⑤ 고르고 정하기 | `weigh-career-options` | 지원처·공고·제안 비교, 처우 협상 준비, 진로 탐색, 결과 회고 | `career/tailored/decisions/` |
+| ⑤ 고르고 정하기 | `weigh-career-options` | 3축 외부 기업 조사(자사 기재 단독·부분 충족 경고), 선택 보조(투명 1차 소거·우선 검토 풀/트레이드오프 병치), 제안 비교·처우 협상·진로 탐색·회고 | `career/tailored/decisions/` |
 | ⑥ 노하우 팩 | `build-knowhow-pack` | 비공개·출처불명 자료를 개인 노하우 팩(`write.md`·`check.md`)으로 가공 | `career/knowhow/` |
 | 자립 사본 | `commit-changes` | 커밋 메시지 형식·SemVer 점검(`check_commit_msg.py`) | — |
 | 자립 사본 | `career-fresh-review` | ②·③의 1회차 무맥락 검증(말마디 대조 `claim-tracer.md` · 렌즈 B 외부 독자 `external-reader.md`) 규약 | — |
