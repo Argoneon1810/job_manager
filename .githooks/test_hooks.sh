@@ -18,10 +18,10 @@ cd "$top/w" || exit 2
 git config user.name t; git config user.email t@users.noreply.github.com
 git config core.hooksPath "$hooks"
 git remote add origin "$top/remote.git"
-mkdir -p career originals docs; : > career/.gitkeep; : > originals/.gitkeep
+mkdir -p career originals docs preferences; : > career/.gitkeep; : > originals/.gitkeep; : > preferences/.gitkeep
 echo 껍데기 > README.md
 
-git add README.md career/.gitkeep originals/.gitkeep
+git add README.md career/.gitkeep originals/.gitkeep preferences/.gitkeep
 check ok    "main: 껍데기와 .gitkeep 커밋" git commit -qm 시작
 echo 기록 > career/a.md; git add -f career/a.md
 check block "main: career/ 커밋" git commit -qm 기록
@@ -29,6 +29,9 @@ git reset -q
 echo 글 > docs/x.md; git add -f docs/x.md
 check block "main: docs/ 커밋" git commit -qm 글
 git reset -q
+echo 선호 > preferences/communication.md; git add -f preferences/communication.md
+check block "main: preferences/ 커밋" git commit -qm 선호
+git reset -q; rm preferences/communication.md
 echo "연락처 010-1234-5678" > n.md; git add n.md   # 지어낸 번호. check-private: skip
 check block "main: 전화번호 꼴" git commit -qm 번호
 git reset -q; rm n.md
@@ -53,6 +56,16 @@ git merge --abort >/dev/null 2>&1
 check ok    "합치기를 막은 뒤 main 올리기" git push -q origin main
 git switch -q -c ff personal/me
 check block "personal을 앞질러 감은 브랜치 올리기" git push -q origin ff:main
+
+git switch -q -c personal/pref-only main
+echo 선호 > preferences/communication.md; git add -f preferences/communication.md
+check ok    "personal: preferences/ 단독 커밋" git commit -qm 선호
+git switch -q -c pref-leak personal/pref-only
+check block "preferences/ 단독 이력의 비-personal 브랜치 올리기" git push -q origin pref-leak
+git switch -q main
+echo 껍데기3 >> README.md; git commit -qam 껍데기3
+check block "main에 preferences/ 전용 personal 합치기" git merge -q --no-edit personal/pref-only
+git merge --abort >/dev/null 2>&1
 
 [ $fail -eq 0 ] && echo "모두 통과" || echo "실패한 것이 있음"
 exit $fail

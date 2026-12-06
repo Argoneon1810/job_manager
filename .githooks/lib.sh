@@ -2,7 +2,7 @@
 # 켜기: git config core.hooksPath .githooks
 
 # 개인 기록의 자리. 이 경로의 파일은 personal/ 브랜치에만 커밋하고 어디로도 올리지 않는다.
-PERSONAL_PATHS='^(career|originals|for-agent|legacy|docs|\.agents/overrides)/'
+PERSONAL_PATHS='^(career|originals|for-agent|legacy|docs|preferences|\.agents/overrides)/'
 
 # 빈 폴더를 남기는 파일은 공개해도 된다.
 personal_only() {

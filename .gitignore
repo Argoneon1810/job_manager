@@ -1,7 +1,9 @@
 # 개인 기록. 빈 폴더(.gitkeep)만 공개된다.
-# career/는 개인 브랜치(personal/<이름>)에서만 git add -f로 넣는다. 나머지는 어느 브랜치에도 넣지 않는다.
+# career/와 preferences/는 개인 브랜치(personal/<이름>)에서만 git add -f로 넣는다. 나머지(originals/, for-agent/, legacy/)는 어느 브랜치에도 넣지 않는다.
 career/*
 !career/.gitkeep
+preferences/*
+!preferences/.gitkeep
 originals/*
 !originals/.gitkeep
 for-agent/*
