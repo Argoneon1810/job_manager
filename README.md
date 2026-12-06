@@ -78,7 +78,7 @@ sh .githooks/test_hooks.sh
 | | ②의 문장 근거 대조(말마디 대조)에 쓰는 무맥락 리뷰 규약(일부 발췌 사본) | `career-fresh-review` |
 | | LLM 위키 패턴의 일반 운영 절차(원문 제외 사본) | `llm-wiki-maintainer` |
 
-스킬은 `.claude/skills/`(Claude Code)와 `.agents/skills/`(Antigravity)에 동일한 사본을 두 벌 유지합니다. 개인 노하우 팩(`career/knowhow/`)이 없어도 ③ `tailor-application`은 기본 공개 규칙만으로 그대로 동작하며, 개인 노하우 팩이 있으면 조건에 맞는 팩 1개만 지연 로드해 물리 2패스(작성 틀 `write.md` → 사후 점검표 `check.md`)로 결합합니다. 외부 웹 검색 스킬(`collect-sources`)은 이 저장소에 포함하지 않았으며, 해당 스킬이 없으면 외부 검색 단계를 건너뜁니다.
+스킬은 `.claude/skills/`(Claude Code)와 `.agents/skills/`(Antigravity)에 동일한 사본을 두 벌 유지합니다. 개인 노하우 팩(`career/knowhow/`)이 없어도 ③ `tailor-application`은 기본 공개 규칙만으로 그대로 동작하며, 개인 노하우 팩이 있으면 조건에 맞는 팩 1개만 지연 로드해 물리 2패스(작성 틀 `write.md` → 사후 점검표 `check.md`)로 결합합니다. 외부 웹 검색은 별도 전역 스킬(`collect-sources`)이 없어도 프로젝트 헌법 `### 4.1`과 각 스킬의 자립 규약(개인정보 배제·검색어 사전 승인·탐색 상한·출처 기록)만으로 동작하며, `collect-sources`가 설치된 환경에서는 선택 연계합니다.
 
 ## 6. 알려진 한계와 향후 패치 과제
 

@@ -5,7 +5,7 @@ description: "git 커밋·브랜치·PR·유의적 버전(SemVer)·버전 태깅
 
 # git 커밋·유의적 버전·버전 태깅 규칙 (`commit-changes`)
 
-> 이 폴더는 전역 스킬 `commit-changes`의 사본 전체다(2026-12-02). 이 하네스만 받은 사람도 커밋할 수 있게 넣었다. 아래 명령의 `~/.claude/skills/commit-changes/`는 이 프로젝트에서는 `.claude/skills/commit-changes/`(Antigravity는 `.agents/skills/commit-changes/`)로 읽는다. 원본이 바뀌어도 저절로 따라가지 않는다.
+> 이 폴더는 전역 스킬 `commit-changes`의 사본 전체다(2026-12-02). 이 하네스만 받은 사람도 커밋할 수 있게 넣었다. 아래 명령은 이 프로젝트 로컬 경로 `.claude/skills/commit-changes/`(Antigravity는 `.agents/skills/commit-changes/`)를 기준으로 실행한다. 원본이 바뀌어도 저절로 따라가지 않는다.
 
 사람이 `git log`와 PR, 버전 태그를 읽고 무엇이 왜 바뀌었는지 따라갈 수 있어야 한다. 수백, 수천 줄을 한꺼번에 바꾸는 커밋이나 PR은 사람이 검토할 수 없다. 저장소가 그 PR을 받아들이든 아니든 이 규칙은 같다(사용자 지시).
 
@@ -50,17 +50,17 @@ git status --short
 git diff --stat
 
 # 3) 메시지 및 SemVer 등급 점검 (커밋 전 필수) — 실패하면 끝 코드 1
-python -X utf8 ~/.claude/skills/commit-changes/scripts/check_commit_msg.py --file <메시지 파일> --repo <저장소>
+python -X utf8 .claude/skills/commit-changes/scripts/check_commit_msg.py --file <메시지 파일> --repo <저장소>
 
 # 4) 커밋 (경로를 지정하고 -F로 메시지를 넘긴다)
 git add <경로> <경로> && git commit -F <메시지 파일>
 
 # 5) 버전 태그 형식 점검 및 주석 태그(Annotated Tag) 생성 (릴리스·마일스톤 완료 시)
-python -X utf8 ~/.claude/skills/commit-changes/scripts/check_commit_msg.py --check-tag v0.2.0 --repo <저장소>
+python -X utf8 .claude/skills/commit-changes/scripts/check_commit_msg.py --check-tag v0.2.0 --repo <저장소>
 git tag -a v0.2.0 -F <태그 메시지 파일>
 
 # 6) 이미 만든 커밋 점검
-python -X utf8 ~/.claude/skills/commit-changes/scripts/check_commit_msg.py --repo <저장소> --rev <커밋> [--rev …]
+python -X utf8 .claude/skills/commit-changes/scripts/check_commit_msg.py --repo <저장소> --rev <커밋> [--rev …]
 ```
 
 ---
@@ -244,7 +244,7 @@ Resolves: #42
   - `git tag v0.2.0` 같은 경량(lightweight) 태그 대신, 누가·언제·무엇을 릴리스했는지 기록이 남는 **주석 태그(Annotated Tag)**를 쓴다.
   - 태그 메시지도 커밋 메시지와 마찬가지로 파일에 써서 넘긴다:
     ```sh
-    python -X utf8 ~/.claude/skills/commit-changes/scripts/check_commit_msg.py --check-tag v0.2.0 --repo <저장소>
+    python -X utf8 .claude/skills/commit-changes/scripts/check_commit_msg.py --check-tag v0.2.0 --repo <저장소>
     git tag -a v0.2.0 -F <태그 메시지 파일>
     ```
 - **원격 태그 푸시(`git push origin v0.2.0`) 전 확인**:
