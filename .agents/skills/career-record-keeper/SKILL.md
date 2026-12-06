@@ -300,12 +300,12 @@ information을 작성하고 확인받는 일은 스킬 `interpret-career-record`
 
 ### 특수 포맷 해독 절차 (`tools/extract_source.py`)
 
-내장 읽기 도구로 바로 열 수 없는 특수 포맷(`.hwp`, `.hwpx`, `.psd`, `.docx`, `.pptx`, `.zip`, `.mht`/`.mhtml`, `.doc`)은 `tools/extract_source.py`로 OS 임시 폴더에 해독해 읽는다. 평문 `.url`은 내장 읽기 도구로 직접 읽는다.
+내장 읽기 도구로 바로 열 수 없는 특수 포맷(`.hwp`, `.hwpx`, `.psd`, `.docx`, `.pptx`, `.zip`, `.mht`/`.mhtml`, `.doc`)과 순수 평문(`.txt`, `.md`, `.csv`, `.json`, `.url`)·PDF·이미지 외 기타 문서·아카이브 확장자는 `tools/extract_source.py inspect`로 사용자 정의 어댑터 등록 여부를 먼저 확인한 뒤 `tools/extract_source.py`로 OS 임시 폴더에 해독해 읽는다. 평문 `.url`은 내장 읽기 도구로 직접 읽는다.
 
 - **사전 판별(트리아지·`for-agent/` 판별 시)**: 바로 건네받거나 `for-agent/`에 들어온 특수 포맷 파일의 성격을 판별할 때도 원본 파일을 수정·이동하지 않고 `tools/extract_source.py inspect`/`extract` → `cleanup`을 사용할 수 있다(원본 SHA-256 해시 등록은 `originals/` 확정 후 수행한다).
 1. 특수 포맷 파일이 `originals/`에 확정되면 원본 파일 자체의 SHA-256 해시를 먼저 대장 `## 파일`에 등록한다(`--fingerprint`).
-2. `tools/extract_source.py inspect`로 지원 상태(대용량 `.zip`은 내부 목록·크기)를 확인한 뒤 `tools/extract_source.py extract`로 OS 임시 폴더에 해독한다(대용량 `.zip`은 `--entry`/`--ext`로 필요한 파일만 선택 추출). 종료 코드에 따라 아래 분기 중 하나를 수행한다:
-   - **종료 코드 `0`(성공)**: 임시 폴더의 산출물을 읽고 원본과 대조한다. HWP 표·레이아웃 누락이 우려되면 `--mode both`로 생성된 임시 PDF와 대조하고, PSD는 `metadata.json`(레이어 텍스트·구조)과 `preview.png`를 함께 읽으며(대형 PSD는 `--mode text`로 먼저 확인 가능), `.zip` 내부 파일(2단 중첩 `.zip`·Notion DB `.csv` 포함)은 출처를 `P-xxxx (outer.zip!/inner.zip!/상대경로)`로 적는다. `.zip` 해제물 안에 특수 포맷(`.docx`/`.hwp`/`.pptx`/`.psd`)이 있으면 해당 해제본에 `extract`를 연쇄 호출해 읽고 출처는 바깥 기준 `P-xxxx (outer.zip!/...)`로 남긴다. `warnings`에 임베디드 이미지·차트 감지 경고가 있으면 필요 시 원본 확인 또는 `못 읽은 것`에 기록한다. 읽기·대조를 마치면 생성된 모든 임시 폴더(연쇄 추출 폴더 포함)를 `tools/extract_source.py cleanup <temp_dir>`로 삭제한다.
+2. `tools/extract_source.py inspect`로 지원 상태(대용량 `.zip`은 내부 목록·크기)를 먼저 확인한다. `inspect`가 `supported: false`를 반환하면 `extract`를 호출하지 않고 대장의 `못 읽은 것`에 기록한다. `supported: true`이면 `tools/extract_source.py extract`로 OS 임시 폴더에 해독한다(대용량 `.zip`은 `--entry`/`--ext`로 필요한 파일만 선택 추출). 종료 코드에 따라 아래 분기 중 하나를 수행한다:
+   - **종료 코드 `0`(성공)**: 임시 폴더의 산출물을 읽고 원본과 대조한다. HWP 표·레이아웃 누락이 우려되면 `--mode both`로 생성된 임시 PDF와 대조하고, PSD는 `metadata.json`(레이어 텍스트·구조)과 `preview.png`를 함께 읽으며(대형 PSD는 `--mode text`로 먼저 확인 가능), `.zip` 내부 파일(2단 중첩 `.zip`·Notion DB `.csv` 포함)은 출처를 `P-xxxx (outer.zip!/inner.zip!/상대경로)`로 적는다. `.zip` 해제물 안에 특수 포맷이나 기타 문서 확장자가 있으면 해당 해제본에 `inspect`로 지원 여부를 확인한 뒤 `extract`를 연쇄 호출해 읽고 출처는 바깥 기준 `P-xxxx (outer.zip!/...)`로 남긴다. `warnings`에 임베디드 이미지·차트 감지 경고가 있으면 필요 시 원본 확인 또는 `못 읽은 것`에 기록한다. 읽기·대조를 마치면 생성된 모든 임시 폴더(연쇄 추출 폴더 포함)를 `tools/extract_source.py cleanup <temp_dir>`로 삭제한다.
    - **종료 코드 `3`(선택 외부 도구 미설치)**: 임시 폴더가 생성되지 않으므로 `cleanup` 없이 종료한다. 내용을 추측하지 않고 **무승인 자동 설치는 절대 금지**한다.
      - **(기본) 기록 후 안내**: 대장의 `못 읽은 것`에 사유·필요 도구를 기록하며, ⑤ 완료 보고에서 설치 방법 또는 PDF/PNG 수동 변환 대안을 한 번 안내한다.
      - **(선택) 사용자 승인 후 설치·재추출**: 사용자가 해당 파일을 이번에 바로 해독하길 원할 만하면, 대장에 중단 지점을 남긴 뒤 **정확한 설치 명령·변경 범위(전역 또는 사용자 Python 패키지 또는 OS 프로그램)·비공식 패키지 여부(예: `rhwp-python`)·되돌리는 명령(`pip uninstall` 등)·수동 변환 대안**을 함께 제시해 명시적 승인을 요청할 수 있다. 사용자가 승인한 설치 명령만 실행해 `tools/extract_source.py doctor`로 탐지를 확인한 뒤 해당 파일만 즉시 `extract` 재시도·읽기·대조·`cleanup`으로 마무리한다. 거절하면 `못 읽은 것`을 유지하고 완료 보고한다.

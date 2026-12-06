@@ -28,10 +28,13 @@ from format_extractors import (  # noqa: E402
     EXIT_MISSING_TOOL,
     EXIT_OK,
     EXIT_USAGE,
+    CustomAdapterSpec,
+    ExtractorRegistry,
     ToolLocator,
     builtin_archive,
     builtin_office,
     contracts,
+    load_user_config,
 )
 
 
@@ -63,12 +66,15 @@ def _run_cli(argv: list[str], env_patch: dict[str, str | None] | None = None) ->
         "JOB_MANAGER_PHOTOCRAFT_CLI": "",
         "JOB_MANAGER_WORDCRAFT_CLI": "",
         "JOB_MANAGER_SOFFICE": "",
+        "JOB_MANAGER_EXTRACTORS_CONFIG": "",
     }
     if env_patch:
         for k, v in env_patch.items():
             clean_env[k] = "" if v is None else v
     out = io.StringIO()
-    with mock.patch.dict(os.environ, clean_env, clear=False):
+    isolated_home = Path(tempfile.gettempdir()) / "jm-test-isolated-home-nonexistent"
+    with mock.patch.dict(os.environ, clean_env, clear=False), \
+         mock.patch("format_extractors.user_config.Path.home", return_value=isolated_home):
         with contextlib.redirect_stdout(out):
             code = es.main(argv)
     return code, out.getvalue()
@@ -1036,6 +1042,742 @@ def parse(path):
         self.assertIn("셀A | 셀B", text)
         self.assertEqual(text.count("셀A"), 1)
         self.assertEqual(text.count("셀B"), 1)
+
+    # --- Custom CLI Adapters (extractors.json) ---
+
+    def _write_config(self, payload: object, name: str = "extractors.json") -> Path:
+        cfg = self._work / name
+        if isinstance(payload, str):
+            cfg.write_text(payload, encoding="utf-8", newline="\n")
+        else:
+            cfg.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8", newline="\n")
+        return cfg
+
+    def _write_py_script(self, name: str, body: str) -> Path:
+        script = self._work / f"{name}.py"
+        script.write_text(body, encoding="utf-8", newline="\n")
+        return script
+
+    def test_custom_01_missing_config_keeps_default_behavior_and_exposes_path(self) -> None:
+        with mock.patch("extract_source.find_stale_temp_dirs", return_value=[]):
+            code, out = _run_cli(["doctor", "--json"])
+        self.assertEqual(code, EXIT_OK)
+        data = json.loads(out)
+        self.assertEqual(data["warnings"], [])
+        self.assertEqual(len(data["tools"]), 6)
+        self.assertEqual(data["custom_adapters"], [])
+        self.assertEqual(data["custom_config"]["source"], "default")
+        self.assertFalse(data["custom_config"]["exists"])
+        self.assertTrue(data["custom_config"]["path"].endswith("extractors.json"))
+
+    def test_custom_02_env_config_loads_and_doctor_json_reports_adapters(self) -> None:
+        script = self._write_py_script("noop", "print('ok')\n")
+        cfg = self._write_config(
+            {
+                "version": 1,
+                "adapters": [
+                    {
+                        "id": "my-rtf",
+                        "extensions": [".rtf"],
+                        "command": sys.executable,
+                        "args": [str(script), "{input}"],
+                        "stdout_to_text": True,
+                    }
+                ],
+            }
+        )
+        with mock.patch("extract_source.find_stale_temp_dirs", return_value=[]):
+            code, out = _run_cli(["doctor", "--json"], {"JOB_MANAGER_EXTRACTORS_CONFIG": str(cfg)})
+        self.assertEqual(code, EXIT_OK)
+        data = json.loads(out)
+        self.assertEqual(data["warnings"], [])
+        self.assertEqual(data["custom_config"]["source"], "env")
+        self.assertTrue(data["custom_config"]["exists"])
+        self.assertEqual(len(data["custom_adapters"]), 1)
+        self.assertEqual(data["custom_adapters"][0]["name"], "custom:my-rtf")
+        self.assertEqual(data["custom_adapters"][0]["source"], "custom")
+        self.assertTrue(data["custom_adapters"][0]["available"])
+        rtf_rows = [r for r in data["formats"] if r["ext"] == ".rtf"]
+        self.assertEqual(len(rtf_rows), 1)
+        self.assertEqual(rtf_rows[0]["strategy"], "custom:my-rtf")
+
+    def test_custom_03_corrupt_json_and_bad_version_isolated_without_crash(self) -> None:
+        bad_json = self._write_config("{broken json", "bad.json")
+        bad_ver = self._write_config({"version": 99, "adapters": []}, "bad_ver.json")
+        with mock.patch("extract_source.find_stale_temp_dirs", return_value=[]):
+            c1, o1 = _run_cli(["doctor", "--json"], {"JOB_MANAGER_EXTRACTORS_CONFIG": str(bad_json)})
+            c2, o2 = _run_cli(["doctor", "--json"], {"JOB_MANAGER_EXTRACTORS_CONFIG": str(bad_ver)})
+        self.assertEqual((c1, c2), (EXIT_OK, EXIT_OK))
+        d1, d2 = json.loads(o1), json.loads(o2)
+        self.assertEqual(d1["custom_adapters"], [])
+        self.assertTrue(any("파싱" in w or "extractors.json" in w for w in d1["warnings"]))
+        self.assertEqual(d2["custom_adapters"], [])
+        self.assertTrue(any("version" in w for w in d2["warnings"]))
+
+    def test_custom_04_item_isolation_and_timeout_clamping(self) -> None:
+        cfg = self._write_config(
+            {
+                "version": 1,
+                "adapters": [
+                    {"id": "no-cmd", "extensions": [".rtf"], "args": []},
+                    {"id": "bad-ph", "extensions": [".rtf"], "command": sys.executable, "args": ["{unknown}"]},
+                    {
+                        "id": "bad-glob",
+                        "extensions": [".rtf"],
+                        "command": sys.executable,
+                        "args": [],
+                        "outputs": [{"kind": "text", "glob": "../leak.txt"}],
+                    },
+                    {
+                        "id": "rel-cmd",
+                        "extensions": [".rtf"],
+                        "command": "./local_bin",
+                        "args": [],
+                    },
+                    {
+                        "id": "good-one",
+                        "extensions": [".rtf"],
+                        "command": sys.executable,
+                        "args": [],
+                        "timeout_seconds": 999,
+                    },
+                    {
+                        "id": "good-one",
+                        "extensions": [".odt"],
+                        "command": sys.executable,
+                        "args": [],
+                    },
+                    {
+                        "id": "bad-hint",
+                        "extensions": [".epub"],
+                        "command": sys.executable,
+                        "args": [],
+                        "install_hint": 123,
+                    },
+                ],
+            }
+        )
+        with mock.patch.dict(os.environ, {"JOB_MANAGER_EXTRACTORS_CONFIG": str(cfg)}, clear=False):
+            res = load_user_config(es.REPO_ROOT)
+        self.assertEqual([s.id for s in res.specs], ["good-one"])
+        self.assertEqual(res.specs[0].timeout_seconds, 300)
+        self.assertGreaterEqual(len(res.warnings), 7)
+
+    def test_custom_05_prepend_first_priority_success(self) -> None:
+        docx = self._work / "sample.docx"
+        with zipfile.ZipFile(docx, "w") as zf:
+            zf.writestr("word/document.xml", "<w:document/>")
+        script = self._write_py_script(
+            "custom_docx",
+            """
+import pathlib, sys
+out_dir = pathlib.Path(sys.argv[1])
+inp = pathlib.Path(sys.argv[2])
+(out_dir / "content.txt").write_text("CUSTOM:" + inp.name, encoding="utf-8")
+""",
+        )
+        cfg = self._write_config(
+            {
+                "version": 1,
+                "adapters": [
+                    {
+                        "id": "fast-docx",
+                        "extensions": [".docx"],
+                        "priority": "prepend",
+                        "command": sys.executable,
+                        "args": [str(script), "{out_dir}", "{input}"],
+                    }
+                ],
+            }
+        )
+        code, out = _run_cli(["extract", str(docx), "--json"], {"JOB_MANAGER_EXTRACTORS_CONFIG": str(cfg)})
+        self.assertEqual(code, EXIT_OK)
+        data = json.loads(out)
+        self._track(data)
+        self.assertEqual(data["adapter"], "custom:fast-docx")
+        text = Path(data["artifacts"][0]["path"]).read_text(encoding="utf-8")
+        self.assertEqual(text, "CUSTOM:sample.docx")
+
+    def test_custom_06_prepend_failure_deletes_temp_dir_and_falls_back_in_new_dir(self) -> None:
+        docx = self._work / "fallback.docx"
+        doc_xml = (
+            '<?xml version="1.0" encoding="UTF-8"?>'
+            '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
+            "<w:body><w:p><w:r><w:t>내장 폴백 성공</w:t></w:r></w:p></w:body></w:document>"
+        )
+        with zipfile.ZipFile(docx, "w") as zf:
+            zf.writestr("word/document.xml", doc_xml)
+        record_file = self._work / "attempt1_dir.txt"
+        script = self._write_py_script(
+            "fail_and_leave_junk",
+            f"""
+import pathlib, sys
+out_dir = pathlib.Path(sys.argv[1])
+(out_dir / "junk.txt").write_text("should be deleted", encoding="utf-8")
+pathlib.Path({str(record_file)!r}).write_text(str(out_dir), encoding="utf-8")
+sys.stderr.write("custom failed")
+sys.exit(1)
+""",
+        )
+        cfg = self._write_config(
+            {
+                "version": 1,
+                "adapters": [
+                    {
+                        "id": "bad-docx",
+                        "extensions": [".docx"],
+                        "priority": "prepend",
+                        "command": sys.executable,
+                        "args": [str(script), "{out_dir}"],
+                    }
+                ],
+            }
+        )
+        code, out = _run_cli(["extract", str(docx), "--json"], {"JOB_MANAGER_EXTRACTORS_CONFIG": str(cfg)})
+        self.assertEqual(code, EXIT_OK)
+        data = json.loads(out)
+        out2 = self._track(data)
+        self.assertEqual(data["adapter"], "builtin_office")
+        first_dir = Path(record_file.read_text(encoding="utf-8").strip())
+        self.assertFalse(first_dir.exists())
+        self.assertNotEqual(first_dir.resolve(), out2.resolve())
+        self.assertFalse((out2 / "junk.txt").exists())
+
+    def test_custom_07_append_fallback_after_builtin_failure(self) -> None:
+        docx = self._work / "corrupt_for_append.docx"
+        docx.write_bytes(b"not a zip")
+        script = self._write_py_script(
+            "append_docx",
+            """
+import pathlib, sys
+out_dir = pathlib.Path(sys.argv[1])
+(out_dir / "recovered.txt").write_text("append recovered", encoding="utf-8")
+""",
+        )
+        cfg = self._write_config(
+            {
+                "version": 1,
+                "adapters": [
+                    {
+                        "id": "rescue-docx",
+                        "extensions": [".docx"],
+                        "priority": "append",
+                        "command": sys.executable,
+                        "args": [str(script), "{out_dir}"],
+                    }
+                ],
+            }
+        )
+        code, out = _run_cli(["extract", str(docx), "--json"], {"JOB_MANAGER_EXTRACTORS_CONFIG": str(cfg)})
+        self.assertEqual(code, EXIT_OK)
+        data = json.loads(out)
+        self._track(data)
+        self.assertEqual(data["adapter"], "custom:rescue-docx")
+        self.assertTrue(any("폴백" in w for w in data["warnings"]))
+
+    def test_custom_08_replace_shadowing_warning_and_uninstalled_exit_missing_tool(self) -> None:
+        docx = self._work / "replaced.docx"
+        docx.write_bytes(b"data")
+        cfg = self._write_config(
+            {
+                "version": 1,
+                "adapters": [
+                    {
+                        "id": "other-prep",
+                        "extensions": [".docx"],
+                        "priority": "prepend",
+                        "command": sys.executable,
+                        "args": [],
+                    },
+                    {
+                        "id": "missing-rep",
+                        "extensions": [".docx"],
+                        "priority": "replace",
+                        "command": "definitely-not-installed-binary-xyz-999",
+                        "args": ["{input}"],
+                        "install_hint": "install custom tool",
+                        "manual_alternative": "",
+                    },
+                ],
+            }
+        )
+        code, out = _run_cli(["extract", str(docx), "--json"], {"JOB_MANAGER_EXTRACTORS_CONFIG": str(cfg)})
+        self.assertEqual(code, EXIT_MISSING_TOOL)
+        data = json.loads(out)
+        self.assertEqual(data["status"], "missing_tool")
+        self.assertEqual(data["missing_tools"], ["custom:missing-rep"])
+        self.assertEqual(data["install_hints"], ["custom:missing-rep: install custom tool"])
+        self.assertEqual(data["manual_alternatives"], [])
+        self.assertTrue(any("replace" in w and "other-prep" in w for w in data["warnings"]))
+
+    def test_custom_09_new_extension_inspect_and_extract_success(self) -> None:
+        rtf = self._work / "note.rtf"
+        rtf.write_text(r"{\rtf1 hello}", encoding="utf-8")
+        script = self._write_py_script(
+            "rtf_conv",
+            """
+import pathlib, sys
+out_dir = pathlib.Path(sys.argv[1])
+stem = sys.argv[2]
+(out_dir / f"{stem}.txt").write_text("RTF parsed", encoding="utf-8")
+""",
+        )
+        cfg = self._write_config(
+            {
+                "version": 1,
+                "adapters": [
+                    {
+                        "id": "rtf-tool",
+                        "extensions": [".rtf"],
+                        "command": sys.executable,
+                        "args": [str(script), "{out_dir}", "{stem}"],
+                    }
+                ],
+            }
+        )
+        c_ins, o_ins = _run_cli(["inspect", str(rtf), "--json"], {"JOB_MANAGER_EXTRACTORS_CONFIG": str(cfg)})
+        self.assertEqual(c_ins, EXIT_OK)
+        ins_data = json.loads(o_ins)
+        self.assertTrue(ins_data["supported"])
+        self.assertTrue(ins_data["available"])
+        self.assertEqual(ins_data["input_path"], str(rtf))
+        self.assertEqual(ins_data["adapter"], "custom:rtf-tool")
+
+        c_txt, o_txt = _run_cli(["inspect", str(rtf)], {"JOB_MANAGER_EXTRACTORS_CONFIG": str(cfg)})
+        self.assertEqual(c_txt, EXIT_OK)
+        self.assertIn(str(rtf), o_txt)
+
+        c_ext, o_ext = _run_cli(["extract", str(rtf), "--json"], {"JOB_MANAGER_EXTRACTORS_CONFIG": str(cfg)})
+        self.assertEqual(c_ext, EXIT_OK)
+        ext_data = json.loads(o_ext)
+        self._track(ext_data)
+        self.assertEqual(ext_data["adapter"], "custom:rtf-tool")
+        self.assertIn("RTF parsed", Path(ext_data["artifacts"][0]["path"]).read_text(encoding="utf-8"))
+
+    def test_custom_10_stdout_to_text_streams_and_deletes_whitespace_only(self) -> None:
+        rtf = self._work / "stream.rtf"
+        rtf.write_text("body", encoding="utf-8")
+        ok_script = self._write_py_script("stdout_ok", "print('스트리밍 본문 완료')\n")
+        ws_script = self._write_py_script("stdout_ws", "print('   \\n\\t  ')\n")
+        cfg_ok = self._write_config(
+            {
+                "version": 1,
+                "adapters": [
+                    {
+                        "id": "s-ok",
+                        "extensions": [".rtf"],
+                        "command": sys.executable,
+                        "args": [str(ok_script)],
+                        "stdout_to_text": True,
+                    }
+                ],
+            },
+            "ok.json",
+        )
+        cfg_ws = self._write_config(
+            {
+                "version": 1,
+                "adapters": [
+                    {
+                        "id": "s-ws",
+                        "extensions": [".rtf"],
+                        "command": sys.executable,
+                        "args": [str(ws_script)],
+                        "stdout_to_text": True,
+                    }
+                ],
+            },
+            "ws.json",
+        )
+        c1, o1 = _run_cli(["extract", str(rtf), "--json"], {"JOB_MANAGER_EXTRACTORS_CONFIG": str(cfg_ok)})
+        self.assertEqual(c1, EXIT_OK)
+        d1 = json.loads(o1)
+        self._track(d1)
+        self.assertEqual(d1["artifacts"][0]["kind"], "text")
+        self.assertIn("스트리밍 본문 완료", Path(d1["artifacts"][0]["path"]).read_text(encoding="utf-8"))
+
+        c2, o2 = _run_cli(["extract", str(rtf), "--json"], {"JOB_MANAGER_EXTRACTORS_CONFIG": str(cfg_ws)})
+        self.assertEqual(c2, EXIT_ERROR)
+        d2 = json.loads(o2)
+        self.assertIsNone(d2["out_dir"])
+        self.assertIn("유효한 산출물", d2["summary"])
+
+    def test_custom_11_stdout_to_text_overflow_fail_closed_without_fallback(self) -> None:
+        docx = self._work / "big_stdout.docx"
+        with zipfile.ZipFile(docx, "w") as zf:
+            zf.writestr(
+                "word/document.xml",
+                '<?xml version="1.0"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>ok</w:t></w:r></w:p></w:body></w:document>',
+            )
+        spam_script = self._write_py_script(
+            "spam_stdout",
+            "import sys\nsys.stdout.buffer.write(b'A' * 200000)\nsys.stdout.buffer.flush()\n",
+        )
+        cfg = self._write_config(
+            {
+                "version": 1,
+                "adapters": [
+                    {
+                        "id": "spam",
+                        "extensions": [".docx"],
+                        "priority": "prepend",
+                        "command": sys.executable,
+                        "args": [str(spam_script)],
+                        "stdout_to_text": True,
+                    }
+                ],
+            }
+        )
+        with mock.patch("format_extractors.custom_cli.MAX_EXTRACT_BYTES", 1024):
+            code, out = _run_cli(["extract", str(docx), "--json"], {"JOB_MANAGER_EXTRACTORS_CONFIG": str(cfg)})
+        self.assertEqual(code, EXIT_ERROR)
+        data = json.loads(out)
+        self.assertIsNone(data["out_dir"])
+        self.assertEqual(data["adapter"], "custom:spam")
+        self.assertIn("보안 경계 위반", data["summary"])
+
+    def test_custom_12_explicit_outputs_glob_auto_map_and_marker_restore(self) -> None:
+        rtf = self._work / "multi.rtf"
+        rtf.write_text("x", encoding="utf-8")
+        script = self._write_py_script(
+            "make_files",
+            """
+import pathlib, sys
+out_dir = pathlib.Path(sys.argv[1])
+(out_dir / ".job-manager-temp").unlink(missing_ok=True)
+(out_dir / "sub").mkdir(exist_ok=True)
+(out_dir / "sub" / "a.custom").write_text("glob match", encoding="utf-8")
+(out_dir / "ignored.bin").write_bytes(b"123")
+""",
+        )
+        cfg = self._write_config(
+            {
+                "version": 1,
+                "adapters": [
+                    {
+                        "id": "glob-tool",
+                        "extensions": [".rtf"],
+                        "command": sys.executable,
+                        "args": [str(script), "{out_dir}"],
+                        "outputs": [{"kind": "text", "glob": "**/*.custom"}],
+                    }
+                ],
+            }
+        )
+        code, out = _run_cli(["extract", str(rtf), "--json"], {"JOB_MANAGER_EXTRACTORS_CONFIG": str(cfg)})
+        self.assertEqual(code, EXIT_OK)
+        data = json.loads(out)
+        od = self._track(data)
+        self.assertTrue((od / contracts.TEMP_MARKER).is_file())
+        self.assertEqual(len(data["artifacts"]), 1)
+        self.assertTrue(data["artifacts"][0]["path"].endswith("a.custom"))
+
+    def test_custom_13_zero_artifacts_returns_error_and_cleans_temp(self) -> None:
+        rtf = self._work / "empty_out.rtf"
+        rtf.write_text("x", encoding="utf-8")
+        script = self._write_py_script("no_output", "pass\n")
+        cfg = self._write_config(
+            {
+                "version": 1,
+                "adapters": [
+                    {
+                        "id": "empty-tool",
+                        "extensions": [".rtf"],
+                        "command": sys.executable,
+                        "args": [str(script)],
+                    }
+                ],
+            }
+        )
+        code, out = _run_cli(["extract", str(rtf), "--json"], {"JOB_MANAGER_EXTRACTORS_CONFIG": str(cfg)})
+        self.assertEqual(code, EXIT_ERROR)
+        data = json.loads(out)
+        self.assertIsNone(data["out_dir"])
+        self.assertIn("유효한 산출물", data["summary"])
+
+    def test_custom_14_symlink_escape_blocked_fail_closed_no_fallback(self) -> None:
+        docx = self._work / "sym.docx"
+        with zipfile.ZipFile(docx, "w") as zf:
+            zf.writestr(
+                "word/document.xml",
+                '<?xml version="1.0"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>ok</w:t></w:r></w:p></w:body></w:document>',
+            )
+        script = self._write_py_script(
+            "emit_file",
+            """
+import pathlib, sys
+out_dir = pathlib.Path(sys.argv[1])
+(out_dir / "leak.txt").write_text("secret", encoding="utf-8")
+""",
+        )
+        cfg = self._write_config(
+            {
+                "version": 1,
+                "adapters": [
+                    {
+                        "id": "sym-tool",
+                        "extensions": [".docx"],
+                        "priority": "prepend",
+                        "command": sys.executable,
+                        "args": [str(script), "{out_dir}"],
+                    }
+                ],
+            }
+        )
+        orig_is_symlink = Path.is_symlink
+
+        def _fake_symlink(self_path: Path) -> bool:
+            if self_path.name == "leak.txt":
+                return True
+            return orig_is_symlink(self_path)
+
+        with mock.patch.object(Path, "is_symlink", _fake_symlink):
+            code, out = _run_cli(["extract", str(docx), "--json"], {"JOB_MANAGER_EXTRACTORS_CONFIG": str(cfg)})
+        self.assertEqual(code, EXIT_ERROR)
+        data = json.loads(out)
+        self.assertIsNone(data["out_dir"])
+        self.assertEqual(data["adapter"], "custom:sym-tool")
+        self.assertIn("심볼릭 링크", data["summary"])
+
+    def test_custom_15_output_budget_file_count_and_bytes_blocked(self) -> None:
+        out_dir = self._work / "budget_out"
+        out_dir.mkdir()
+        (out_dir / contracts.TEMP_MARKER).write_text("m\n", encoding="utf-8")
+        for idx in range(5):
+            (out_dir / f"f{idx}.txt").write_bytes(b"12345")
+        with mock.patch.object(contracts, "MAX_EXTRACT_FILES", 3):
+            with self.assertRaises(contracts.ExtractSecurityError):
+                contracts.collect_safe_artifacts(out_dir)
+        with mock.patch.object(contracts, "MAX_EXTRACT_BYTES", 10):
+            with self.assertRaises(contracts.ExtractSecurityError):
+                contracts.collect_safe_artifacts(out_dir)
+
+    def test_custom_16_timeout_kills_process_and_cleans_temp(self) -> None:
+        rtf = self._work / "slow.rtf"
+        rtf.write_text("x", encoding="utf-8")
+        script = self._write_py_script("hang_tool", "import time\ntime.sleep(10)\n")
+        cfg = self._write_config(
+            {
+                "version": 1,
+                "adapters": [
+                    {
+                        "id": "hang",
+                        "extensions": [".rtf"],
+                        "command": sys.executable,
+                        "args": [str(script)],
+                        "timeout_seconds": 1,
+                    }
+                ],
+            }
+        )
+        code, out = _run_cli(["extract", str(rtf), "--json"], {"JOB_MANAGER_EXTRACTORS_CONFIG": str(cfg)})
+        self.assertEqual(code, EXIT_ERROR)
+        data = json.loads(out)
+        self.assertIsNone(data["out_dir"])
+        self.assertIn("타임아웃", data["summary"])
+
+    def test_custom_17_config_inside_repo_refused_without_reading(self) -> None:
+        inside_cfg = es.REPO_ROOT / "README.md"
+        with mock.patch.dict(os.environ, {"JOB_MANAGER_EXTRACTORS_CONFIG": str(inside_cfg)}, clear=False):
+            res = load_user_config(es.REPO_ROOT)
+        self.assertEqual(res.specs, [])
+        self.assertTrue(any("저장소 내부" in w for w in res.warnings))
+
+    def test_custom_18_modes_text_only_auto_fallback_and_single_pass_substitution(self) -> None:
+        # Filename contains literal {out_dir} token to verify single-pass regex substitution
+        rtf = self._work / "report_{out_dir}.rtf"
+        rtf.write_text("x", encoding="utf-8")
+        script = self._write_py_script(
+            "mode_echo",
+            """
+import pathlib, sys
+out_dir = pathlib.Path(sys.argv[1])
+inp_str = sys.argv[2]
+mode_str = sys.argv[3]
+(out_dir / "content.txt").write_text(f"INP={inp_str}|MODE={mode_str}", encoding="utf-8")
+""",
+        )
+        cfg = self._write_config(
+            {
+                "version": 1,
+                "adapters": [
+                    {
+                        "id": "rtf-text-only",
+                        "extensions": [".rtf"],
+                        "modes": ["text"],
+                        "command": sys.executable,
+                        "args": [str(script), "{out_dir}", "{input}", "{mode}"],
+                    }
+                ],
+            }
+        )
+        c_doc, o_doc = _run_cli(["doctor", "--json"], {"JOB_MANAGER_EXTRACTORS_CONFIG": str(cfg)})
+        self.assertEqual(c_doc, EXIT_OK)
+        rtf_fmt = [r for r in json.loads(o_doc)["formats"] if r["ext"] == ".rtf"][0]
+        self.assertEqual(rtf_fmt["strategy"], "custom:rtf-text-only")
+        self.assertTrue(rtf_fmt["available"])
+
+        c_ins, o_ins = _run_cli(["inspect", str(rtf), "--json"], {"JOB_MANAGER_EXTRACTORS_CONFIG": str(cfg)})
+        self.assertEqual(c_ins, EXIT_OK)
+        self.assertTrue(json.loads(o_ins)["available"])
+
+        c_ext, o_ext = _run_cli(["extract", str(rtf), "--mode", "auto", "--json"], {"JOB_MANAGER_EXTRACTORS_CONFIG": str(cfg)})
+        self.assertEqual(c_ext, EXIT_OK)
+        ext_data = json.loads(o_ext)
+        self._track(ext_data)
+        txt = Path(ext_data["artifacts"][0]["path"]).read_text(encoding="utf-8")
+        self.assertIn("report_{out_dir}.rtf", txt)
+        self.assertIn("|MODE=auto", txt)
+
+    def test_custom_19_zip_entry_filter_replace_prepend_and_inspect_fallback(self) -> None:
+        zpath = self._work / "bundle.zip"
+        with zipfile.ZipFile(zpath, "w") as zf:
+            zf.writestr("keep.txt", "kept content")
+            zf.writestr("skip.md", "skipped")
+        ok_script = self._write_py_script("zip_noop", "import pathlib, sys; (pathlib.Path(sys.argv[1]) / 'a.txt').write_text('custom', encoding='utf-8')\n")
+
+        # 1) replace (built-in zip absent) -> EXIT_USAGE (2)
+        cfg_rep = self._write_config(
+            {
+                "version": 1,
+                "adapters": [
+                    {"id": "z-rep", "extensions": [".zip"], "priority": "replace", "command": sys.executable, "args": [str(ok_script), "{out_dir}"]}
+                ],
+            },
+            "z_rep.json",
+        )
+        c_rep, _ = _run_cli(["extract", str(zpath), "--entry", "keep.txt", "--json"], {"JOB_MANAGER_EXTRACTORS_CONFIG": str(cfg_rep)})
+        self.assertEqual(c_rep, EXIT_USAGE)
+
+        # 2) uninstalled replace -> EXIT_MISSING_TOOL (3)
+        cfg_rep_miss = self._write_config(
+            {
+                "version": 1,
+                "adapters": [
+                    {"id": "z-rep-miss", "extensions": [".zip"], "priority": "replace", "command": "no-such-zip-tool-999", "args": []}
+                ],
+            },
+            "z_rep_miss.json",
+        )
+        c_miss, _ = _run_cli(["extract", str(zpath), "--entry", "keep.txt", "--json"], {"JOB_MANAGER_EXTRACTORS_CONFIG": str(cfg_rep_miss)})
+        self.assertEqual(c_miss, EXIT_MISSING_TOOL)
+
+        # 3) available prepend -> warning + built-in zip executes
+        cfg_prep = self._write_config(
+            {
+                "version": 1,
+                "adapters": [
+                    {"id": "z-prep", "extensions": [".zip"], "priority": "prepend", "command": sys.executable, "args": [str(ok_script), "{out_dir}"]}
+                ],
+            },
+            "z_prep.json",
+        )
+        c_prep, o_prep = _run_cli(["extract", str(zpath), "--entry", "keep.txt", "--json"], {"JOB_MANAGER_EXTRACTORS_CONFIG": str(cfg_prep)})
+        self.assertEqual(c_prep, EXIT_OK)
+        d_prep = json.loads(o_prep)
+        self._track(d_prep)
+        self.assertEqual(d_prep["adapter"], "builtin_archive")
+        self.assertTrue(any("내장 zip" in w for w in d_prep["warnings"]))
+
+        # 4) uninstalled prepend -> inspect falls back to ZipExtractor.inspect() and returns entries
+        cfg_prep_miss = self._write_config(
+            {
+                "version": 1,
+                "adapters": [
+                    {"id": "z-prep-miss", "extensions": [".zip"], "priority": "prepend", "command": "no-such-zip-tool-999", "args": []}
+                ],
+            },
+            "z_prep_miss.json",
+        )
+        c_ins, o_ins = _run_cli(["inspect", str(zpath), "--json"], {"JOB_MANAGER_EXTRACTORS_CONFIG": str(cfg_prep_miss)})
+        self.assertEqual(c_ins, EXIT_OK)
+        d_ins = json.loads(o_ins)
+        self.assertEqual(d_ins["adapter"], "builtin_archive")
+        self.assertTrue(d_ins["available"])
+        self.assertEqual(len(d_ins["entries"]), 2)
+
+    def test_custom_20_hwpx_both_three_tier_no_false_warning_and_stderr_drain(self) -> None:
+        hwpx = self._work / "doc.hwpx"
+        with zipfile.ZipFile(hwpx, "w") as zf:
+            zf.writestr(
+                "Contents/section0.xml",
+                '<hs:sec xmlns:hs="http://www.hancom.co.kr/hwpml/2011/section" xmlns:hp="http://www.hancom.co.kr/hwpml/2011/paragraph"><hp:p><hp:run><hp:t>본문</hp:t></hp:run></hp:p></hs:sec>',
+            )
+        noisy_fail = self._write_py_script(
+            "noisy_fail",
+            "import sys\nsys.stderr.buffer.write(b'E' * 200000)\nsys.stderr.buffer.flush()\nsys.exit(1)\n",
+        )
+        hwp_ok = _make_stub(
+            self._work,
+            "rhwp_tier2",
+            """
+import json, pathlib, sys
+if sys.argv[1] == "export-text":
+    print(json.dumps({"text": "HWP 2단 본문"}, ensure_ascii=False))
+elif sys.argv[1] == "export-pdf":
+    out_pdf = pathlib.Path(sys.argv[sys.argv.index("-o") + 1])
+    out_pdf.write_bytes(b"%PDF-1.4")
+""",
+        )
+        cfg = self._write_config(
+            {
+                "version": 1,
+                "adapters": [
+                    {
+                        "id": "noisy-hwp",
+                        "extensions": [".hwpx"],
+                        "modes": ["both"],
+                        "priority": "prepend",
+                        "command": sys.executable,
+                        "args": [str(noisy_fail)],
+                    }
+                ],
+            }
+        )
+        with mock.patch("shutil.which", return_value=None), \
+             mock.patch("format_extractors.tool_locator._standard_candidates", return_value=[]), \
+             mock.patch("format_extractors.tool_locator._find_python_module", return_value=None):
+            code, out = _run_cli(
+                ["extract", str(hwpx), "--mode", "both", "--json"],
+                {"JOB_MANAGER_EXTRACTORS_CONFIG": str(cfg), "JOB_MANAGER_RHWP": str(hwp_ok)},
+            )
+        self.assertEqual(code, EXIT_OK)
+        data = json.loads(out)
+        self._track(data)
+        self.assertEqual(data["adapter"], "cli_hwp:rhwp")
+        self.assertFalse(any("PDF 없이 내장 XML" in w for w in data["warnings"]))
+
+    def test_custom_21_windows_batch_blocked_and_cache_namespace_isolated(self) -> None:
+        bat = self._work / "evil.bat"
+        bat.write_text("@echo off\r\necho hi\r\n", encoding="utf-8")
+        spec = CustomAdapterSpec(
+            id="rhwp",
+            extensions=(".hwp",),
+            modes=("auto",),
+            priority="prepend",
+            command=str(bat),
+            env="",
+            args=("{input}",),
+            stdout_to_text=False,
+            timeout_seconds=10,
+            outputs=(),
+            install_hint="",
+            manual_alternative="",
+        )
+        loc = ToolLocator()
+        with mock.patch("format_extractors.tool_locator.os.name", "nt"):
+            st_custom = loc.find_custom(spec)
+        self.assertFalse(st_custom.available)
+        self.assertEqual(st_custom.name, "custom:rhwp")
+        self.assertTrue(any(".bat/.cmd" in w for w in loc.warnings))
+
+        # Built-in "rhwp" cache key must remain completely separate from "custom:rhwp"
+        with mock.patch("shutil.which", return_value=None), \
+             mock.patch("format_extractors.tool_locator._standard_candidates", return_value=[]):
+            st_builtin = loc.find("rhwp")
+        self.assertEqual(st_builtin.name, "rhwp")
+        self.assertIn("custom:rhwp", loc._cache)
+        self.assertIn("rhwp", loc._cache)
 
 
 if __name__ == "__main__":

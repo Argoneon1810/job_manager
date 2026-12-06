@@ -80,5 +80,5 @@ flowchart TD
 ## 4. 알려진 한계와 향후 방향
 
 - **Notion 직접 수집 미포함**: 읽기 전용 Notion 수집은 별도 도구 완성 뒤 통합 예정입니다(현재는 `Markdown & CSV` 내보내기 `.zip`으로 처리).
-- **외부 포맷 도구 모듈러화 검토**: `.hwp`·`.psd`·`.doc` 선택 CLI 연동 외에 사용자 정의 포맷 어댑터를 확장하는 구조는 추후 개선 과제로 관리하고 있습니다.
+- **사용자 정의 외부 포맷 어댑터 (`extractors.json`)**: 기본 내장 6종과 선택 외부 도구 6종 외에, 저장소 밖 로컬 설정(`JOB_MANAGER_EXTRACTORS_CONFIG` 또는 `~/.config/job-manager/extractors.json`)으로 사용자 CLI를 `prepend`/`append`/`replace` 결합하거나 신규 확장자를 추가할 수 있습니다([포맷과 선택 도구](optional-tools.md) §4).
 - **라이선스 및 제3자 고지**: 이 저장소는 [Apache License 2.0](../LICENSE)이며, 참고 프로젝트·각색 출처·선택 외부 도구 라이선스는 [`THIRD_PARTY_NOTICES.md`](../THIRD_PARTY_NOTICES.md)에 모두 정리되어 있습니다.

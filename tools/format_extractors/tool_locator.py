@@ -6,8 +6,28 @@ import os
 import shutil
 import sys
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from .contracts import ToolStatus
+
+if TYPE_CHECKING:
+    from .user_config import CustomAdapterSpec
+
+_WINDOWS_BATCH_EXTS = frozenset({".bat", ".cmd"})
+
+
+def _is_windows_batch_script(candidate: Path) -> bool:
+    """Windows 환경에서 cmd.exe 경유 명령 주입 위험이 있는 .bat/.cmd(원본 및 resolve 최종 경로) 여부를 판정한다."""
+    if os.name != "nt":
+        return False
+    if candidate.suffix.lower() in _WINDOWS_BATCH_EXTS:
+        return True
+    try:
+        if candidate.resolve().suffix.lower() in _WINDOWS_BATCH_EXTS:
+            return True
+    except OSError:
+        pass
+    return False
 
 TOOL_SPECS: dict[str, dict[str, object]] = {
     "rhwp": {
@@ -166,3 +186,65 @@ class ToolLocator:
 
     def all_statuses(self) -> list[ToolStatus]:
         return [self.find(name) for name in TOOL_SPECS]
+
+    def find_custom(self, spec: CustomAdapterSpec) -> ToolStatus:
+        """사용자 정의 어댑터 실행 파일을 ENV → 절대경로 → PATH 순으로 탐지한다."""
+        cache_key = f"custom:{spec.id}"
+        if cache_key in self._cache:
+            return self._cache[cache_key]
+
+        found_path: str | None = None
+        source: str | None = None
+        batch_hint = "네이티브 .exe 또는 command: 'python', args: ['script.py', ...] 형태를 사용하세요."
+
+        if spec.env:
+            env_val = os.environ.get(spec.env, "").strip()
+            if env_val:
+                env_path = Path(env_val)
+                if not env_path.is_file():
+                    self.warnings.append(
+                        f"사용자 어댑터({cache_key}) 환경 변수 {spec.env} 경로가 유효하지 않아 command 탐색으로 폴백합니다: {env_val}"
+                    )
+                elif _is_windows_batch_script(env_path):
+                    self.warnings.append(
+                        f"사용자 어댑터({cache_key}) 환경 변수 {spec.env}의 .bat/.cmd 실행 파일({env_val})은 Windows 명령 주입 위험으로 차단되어 command 탐색으로 폴백합니다. {batch_hint}"
+                    )
+                else:
+                    found_path = str(env_path.resolve())
+                    source = "env"
+
+        if found_path is None:
+            cmd_has_sep = "/" in spec.command or "\\" in spec.command or Path(spec.command).is_absolute()
+            if cmd_has_sep:
+                cmd_path = Path(spec.command)
+                if cmd_path.is_file():
+                    if _is_windows_batch_script(cmd_path):
+                        self.warnings.append(
+                            f"사용자 어댑터({cache_key})의 .bat/.cmd 실행 파일({spec.command})은 Windows 명령 주입 위험으로 차단했습니다. {batch_hint}"
+                        )
+                    else:
+                        found_path = str(cmd_path.resolve())
+                        source = "custom"
+            else:
+                which_path = shutil.which(spec.command)
+                if which_path:
+                    resolved_which = Path(which_path)
+                    if _is_windows_batch_script(resolved_which):
+                        self.warnings.append(
+                            f"사용자 어댑터({cache_key}) PATH 탐색 결과의 .bat/.cmd 실행 파일({which_path})은 Windows 명령 주입 위험으로 차단했습니다. {batch_hint}"
+                        )
+                    else:
+                        found_path = str(resolved_which.resolve())
+                        source = "path"
+
+        status = ToolStatus(
+            name=cache_key,
+            available=found_path is not None,
+            path=found_path,
+            source=source,
+            formats=list(spec.extensions),
+            install_hint=spec.install_hint,
+            manual_alternative=spec.manual_alternative,
+        )
+        self._cache[cache_key] = status
+        return status
