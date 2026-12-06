@@ -164,9 +164,12 @@ def _validate_adapter_item(
         warnings.append(f"extractors.json {label}: 'command'에 허용되지 않는 제어 문자가 있어 항목을 제외했습니다.")
         return None
     cmd_str = raw_cmd.strip()
-    if ("/" in cmd_str or "\\" in cmd_str) and not Path(cmd_str).is_absolute():
+    has_drive_prefix = bool(Path(cmd_str).drive) or (
+        len(cmd_str) >= 2 and cmd_str[1] == ":" and cmd_str[0].isalpha()
+    )
+    if ("/" in cmd_str or "\\" in cmd_str or has_drive_prefix) and not Path(cmd_str).is_absolute():
         warnings.append(
-            f"extractors.json {label}: 경로 구분자가 포함된 'command'는 절대 경로여야 합니다({cmd_str!r})."
+            f"extractors.json {label}: 경로 구분자나 드라이브 접두사가 포함된 'command'는 절대 경로여야 합니다({cmd_str!r})."
         )
         return None
 
@@ -275,7 +278,20 @@ def load_user_config(repo_root: Path) -> UserConfigResult:
     cfg_path, source = resolve_config_path()
     warnings: list[str] = []
 
-    if is_inside_repo(cfg_path, repo_root):
+    try:
+        inside_repo = is_inside_repo(cfg_path, repo_root)
+        file_exists = cfg_path.is_file()
+    except (OSError, RuntimeError, ValueError) as exc:
+        warnings.append(f"사용자 어댑터 설정 경로({cfg_path})를 확인할 수 없어 건너뜁니다: {exc}")
+        return UserConfigResult(
+            specs=[],
+            warnings=warnings,
+            config_path=cfg_path,
+            source=source,
+            exists=False,
+        )
+
+    if inside_repo:
         warnings.append(
             f"사용자 어댑터 설정 경로({cfg_path})가 저장소 내부에 있어 기기 경로 유출 방지를 위해 읽기를 거부했습니다."
         )
@@ -284,10 +300,10 @@ def load_user_config(repo_root: Path) -> UserConfigResult:
             warnings=warnings,
             config_path=cfg_path,
             source=source,
-            exists=cfg_path.is_file(),
+            exists=file_exists,
         )
 
-    if not cfg_path.is_file():
+    if not file_exists:
         if source == "env":
             warnings.append(
                 f"환경 변수 {CONFIG_ENV_VAR}에 지정된 설정 파일이 존재하지 않습니다: {cfg_path}"

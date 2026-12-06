@@ -1779,6 +1779,43 @@ elif sys.argv[1] == "export-pdf":
         self.assertIn("custom:rhwp", loc._cache)
         self.assertIn("rhwp", loc._cache)
 
+    def test_custom_22_fast_exit_stdout_overflow_drive_rel_cmd_and_lexical_repo_check(self) -> None:
+        # 1) Fast-exit process writing slightly over max_stdout_bytes into OS pipe buffer must still fail-closed
+        fast_script = self._write_py_script(
+            "fast_overflow",
+            "import sys\nsys.stdout.buffer.write(b'X' * 1025)\nsys.stdout.buffer.flush()\n",
+        )
+        out_file = self._work / "fast_out.txt"
+        with self.assertRaises(contracts.ExtractSecurityError):
+            contracts.run_cli_subprocess(
+                [sys.executable, str(fast_script)],
+                timeout=10,
+                cwd=self._work,
+                stdout_to_file=out_file,
+                max_stdout_bytes=1024,
+                max_stderr_bytes=contracts.STREAM_CHUNK_BYTES,
+            )
+
+        # 2) Drive-relative command ("C:tool.exe") rejected in schema validation
+        cfg = self._write_config(
+            {
+                "version": 1,
+                "adapters": [
+                    {"id": "drv-rel", "extensions": [".rtf"], "command": "C:tool.exe", "args": []}
+                ],
+            },
+            "drv_rel.json",
+        )
+        with mock.patch.dict(os.environ, {"JOB_MANAGER_EXTRACTORS_CONFIG": str(cfg)}, clear=False):
+            res = load_user_config(es.REPO_ROOT)
+        self.assertEqual(res.specs, [])
+        self.assertTrue(any("절대 경로" in w for w in res.warnings))
+
+        # 3) Lexical repo-interior path caught even if resolve() points outside repo
+        lexical_inside = es.REPO_ROOT / "symlink_to_outside.json"
+        with mock.patch.object(Path, "resolve", return_value=self._work / "outside.json"):
+            self.assertTrue(contracts.is_inside_repo(lexical_inside, es.REPO_ROOT))
+
 
 if __name__ == "__main__":
     unittest.main()

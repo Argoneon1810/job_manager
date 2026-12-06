@@ -140,11 +140,16 @@ class Extractor(Protocol):
 
 
 def is_inside_repo(path: Path, repo_root: Path) -> bool:
-    """대상 경로가 repo_root 자체이거나 그 하위 경로이면 True를 반환한다."""
+    """대상 경로(렉시컬 경로 또는 심볼릭 링크 해석 경로)가 repo_root 내부이면 True를 반환한다."""
+    resolved_root = repo_root.resolve()
+    lexical_root = Path(os.path.abspath(str(repo_root)))
     try:
-        resolved_path = path.resolve()
-        resolved_root = repo_root.resolve()
-        resolved_path.relative_to(resolved_root)
+        Path(os.path.abspath(str(path))).relative_to(lexical_root)
+        return True
+    except ValueError:
+        pass
+    try:
+        path.resolve().relative_to(resolved_root)
         return True
     except ValueError:
         return False
@@ -427,12 +432,13 @@ def run_cli_subprocess(
 
     if overflow_exceeded.is_set():
         _terminate_process_tree(proc)
-        _join_stream_threads(proc, [t_out, t_err])
+
+    _join_stream_threads(proc, [t_out, t_err])
+    if overflow_exceeded.is_set():
+        _terminate_process_tree(proc)
         raise ExtractSecurityError(
             f"표준 출력 스트리밍 크기가 상한({max_stdout_bytes} bytes)을 초과했습니다."
         )
-
-    _join_stream_threads(proc, [t_out, t_err])
     if io_errors:
         raise io_errors[0]
 

@@ -206,10 +206,20 @@ def _cmd_inspect(args: argparse.Namespace) -> int:
     try:
         info = target_adapter.inspect(input_path, locator, repo_root=REPO_ROOT)
     except BoundaryError as exc:
-        _emit({"status": "error", "summary": str(exc), "warnings": boot_warnings}, args.json, [f"[오류] {exc}"])
+        err_warnings = boot_warnings + list(locator.warnings)
+        _emit(
+            {"status": "error", "summary": str(exc), "warnings": err_warnings},
+            args.json,
+            [f"[오류] {exc}", *[f"[경고] {w}" for w in err_warnings]],
+        )
         return EXIT_USAGE
     except (ExtractSecurityError, zipfile.BadZipFile, OSError, ValueError) as exc:
-        _emit({"status": "error", "summary": str(exc), "warnings": boot_warnings}, args.json, [f"[오류] {exc}"])
+        err_warnings = boot_warnings + list(locator.warnings)
+        _emit(
+            {"status": "error", "summary": str(exc), "warnings": err_warnings},
+            args.json,
+            [f"[오류] {exc}", *[f"[경고] {w}" for w in err_warnings]],
+        )
         return EXIT_ERROR
 
     if active_adapter is not None:
