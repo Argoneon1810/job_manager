@@ -1,6 +1,6 @@
 r"""커리어 위키의 번호·형식·근거를 검사한다 (career-record-keeper SKILL.md §16).
 
-사용: python -X utf8 check_records.py <기록 뿌리(career)> [--project <프로젝트 뿌리>] [--show-ignored]
+사용: python -X utf8 check_records.py <기록 뿌리(career)> [--project <프로젝트 뿌리>] [--show-ignored] [--show-unmigrated]
       python -X utf8 check_records.py <기록 뿌리> --fingerprint <originals의 파일이나 폴더>   자료 쪽의 "## 파일"에 적을 줄을 낸다
 끝 코드: 0 문제없음(경고만 있을 때 포함), 1 오류, 2 인자·형식 오류
 문장이 근거에서 나오는가, 자료를 잘못 읽었는가, 그 사람에게 정말 그러한가는 보지 못한다.
@@ -20,8 +20,35 @@ LINES = {
     'Q': '물음 나온_곳 상태',
 }
 LINES = {k: [w.replace('_', ' ') for w in v.split()] for k, v in LINES.items()}
+AUTHORSHIP_TIERS = (
+    '본인 단독 작성',
+    'AI 보조·본인 작성',
+    'AI 초안·본인 검토 승인',
+    '해당 없음',
+    '모름',
+)
+NON_INDEPENDENT_TIERS = frozenset({
+    'AI 보조·본인 작성',
+    'AI 초안·본인 검토 승인',
+    '모름',
+})
+SNAPSHOT_TIER_RANK = {
+    '본인 단독 작성': 0,
+    'AI 보조·본인 작성': 1,
+    'AI 초안·본인 검토 승인': 2,
+    '모름': 3,
+}
+SNAPSHOT_REQUIRED_HEADERS = (
+    '지원할 곳',
+    '제출일',
+    '작성 티어',
+    '사용 경계',
+    '제출 문안 원본',
+    '연계 자료',
+)
 VALUES = {
     ('P', '상태'): ['올림', '적는 중', '적음', '대조함', '끝남'],
+    ('P', '작성 티어'): list(AUTHORSHIP_TIERS),
     ('D', '종류'): ['있었던 일', '서술', '자기 설명', '바람', '평가'],
     ('D', '시선'): ['본인', '결과물', '타인'],
     ('W', '시선'): ['본인', '결과물', '타인'],
@@ -35,7 +62,11 @@ VALUES = {
 }
 LAYERS = {'P': 'sources', 'D': 'me things', 'W': 'things', 'I': 'synthesis', 'Q': ''}
 OPEN = ('D', '점검'), ('I', '상태'), ('I', '말마디 대조'), ('Q', '상태')
-NUM = re.compile(r'\b([PDWIQ]-\d{4})\b')
+NUM = re.compile(r'(?<![A-Za-z0-9_-])([PDWIQ]-\d{4})(?![A-Za-z0-9_])')
+URL_RE = re.compile(r'https?://\S+')
+SUBMITTED_RE = re.compile(r'^tailored/[^/]+/submitted\.md$')
+SUBMITTED_BODY_RE = re.compile(r'^## 제출 문안 원문[ \t]*$', re.M)
+ORIG_P_LIST_RE = re.compile(r'^P-\d{4}(?:[\s,·/+;]+P-\d{4})*$')
 PRIVATE = re.compile(r'(?<!\d)01[0-9][- ]?\d{3,4}[- ]?\d{4}(?!\d)|(?<!\d)\d{6}-[1-4]\d{6}(?!\d)|[\w.+-]+@[\w-]+\.[a-z]{2,}')
 
 
@@ -138,10 +169,251 @@ def entries(rel, text):
         yield m[1], dict(re.findall(r'^- ([^:\n]{1,20}): ?(.*)$', body, re.M)), rel
 
 
-def check_with_ignored(root, project):
+def _is_submitted(rel):
+    return bool(SUBMITTED_RE.match(rel))
+
+
+def _submitted_header_slice(content):
+    m = SUBMITTED_BODY_RE.search(content)
+    if m:
+        return content[:m.start()], True
+    sub = re.search(r'^## ', content, re.M)
+    if sub:
+        return content[:sub.start()], False
+    out = []
+    started = False
+    for line in content.split('\n'):
+        if re.match(r'^- [^:\n]{1,20}:', line):
+            started = True
+            out.append(line)
+        elif not started:
+            out.append(line)
+        else:
+            break
+    return '\n'.join(out), False
+
+
+def parse_schema_baseline(text):
+    if 'schema-baseline.md' not in text:
+        return {'present': False, 'valid': False, 'from_num': None, 'error': None}
+    raw = text['schema-baseline.md']
+    matches = re.findall(r'^- v2_authorship_tier_from:(.*)$', raw, re.M)
+    if len(matches) == 1 and re.fullmatch(r'[1-9]\d*', matches[0].strip()):
+        return {'present': True, 'valid': True, 'from_num': int(matches[0].strip()), 'error': None}
+    return {
+        'present': True,
+        'valid': False,
+        'from_num': None,
+        'error': 'schema-baseline.md: 기준선 형식이 올바르지 않음',
+    }
+
+
+def non_independent_sources(seen, baseline):
+    tier_bad_p = set()
+    unmigrated_p = set()
+    new_p = set()
+    for num, (f, _where) in seen.items():
+        if num[0] != 'P':
+            continue
+        tier = f.get('작성 티어', '').strip()
+        p_int = int(num[2:])
+        if baseline['valid']:
+            if p_int >= baseline['from_num']:
+                new_p.add(num)
+            elif not tier:
+                unmigrated_p.add(num)
+        if tier in NON_INDEPENDENT_TIERS:
+            tier_bad_p.add(num)
+
+    eff_bad_p = tier_bad_p | unmigrated_p
+    tier_bad_d, tier_bad_w = set(), set()
+    eff_bad_d, eff_bad_w = set(), set()
+    pure_unmigrated_dw = {}
+
+    for num, (f, _where) in seen.items():
+        kind = num[0]
+        if kind not in ('D', 'W'):
+            continue
+        src = f.get('출처', '')
+        src_ps = [x for x in NUM.findall(src) if x[0] == 'P']
+        if not src_ps:
+            continue
+        has_ext_url = kind == 'W' and bool(URL_RE.search(src))
+        if has_ext_url:
+            continue
+        if all(p in eff_bad_p for p in src_ps):
+            if kind == 'D':
+                eff_bad_d.add(num)
+            else:
+                eff_bad_w.add(num)
+            if any(p in tier_bad_p for p in src_ps):
+                if kind == 'D':
+                    tier_bad_d.add(num)
+                else:
+                    tier_bad_w.add(num)
+            if all(p in unmigrated_p for p in src_ps):
+                pure_unmigrated_dw[num] = set(src_ps)
+
+    return {
+        'tier_bad_p': tier_bad_p,
+        'unmigrated_p': unmigrated_p,
+        'new_p': new_p,
+        'eff_bad_p': eff_bad_p,
+        'tier_bad_d': tier_bad_d,
+        'tier_bad_w': tier_bad_w,
+        'eff_bad_d': eff_bad_d,
+        'eff_bad_w': eff_bad_w,
+        'pure_unmigrated_dw': pure_unmigrated_dw,
+    }
+
+
+def check_authorship_tier(seen, baseline, non_indep):
+    err, warn = [], []
+    if baseline['error']:
+        err.append(baseline['error'])
+
+    missing_without_baseline = False
+    for num, (f, where) in seen.items():
+        if num[0] == 'P':
+            tier = f.get('작성 티어', '').strip()
+            if not tier:
+                if not baseline['present']:
+                    err.append(f'{num}: "작성 티어" 줄이 없거나 비었음 ({where})')
+                    missing_without_baseline = True
+                elif baseline['valid'] and int(num[2:]) >= baseline['from_num']:
+                    err.append(f'{num}: "작성 티어" 줄이 없거나 비었음 ({where})')
+        if where.split('/')[0] in ('sources', 'me', 'things', 'synthesis'):
+            for line in ('자리', '원문', '출처', '근거', '점검'):
+                v = f.get(line, '')
+                if 'tailored/' in v or 'submitted.md' in v:
+                    err.append(f'{num}: tailored/ 산출물을 상위 계층 근거로 가리킴 ("{line}")')
+
+    cited_unmigrated = set()
+    tier_bad_p = non_indep['tier_bad_p']
+    unmigrated_p = non_indep['unmigrated_p']
+    new_p = non_indep['new_p']
+    eff_bad_p = non_indep['eff_bad_p']
+    tier_bad_d = non_indep['tier_bad_d']
+    tier_bad_w = non_indep['tier_bad_w']
+    eff_bad_d = non_indep['eff_bad_d']
+    eff_bad_w = non_indep['eff_bad_w']
+    pure_unmigrated_dw = non_indep['pure_unmigrated_dw']
+
+    for num, (f, _where) in seen.items():
+        kind = num[0]
+        if kind == 'D':
+            c = f.get('점검', '').strip()
+            if not re.match(r'(증빙됨|들어맞음)', c):
+                continue
+            refs = NUM.findall(c)
+            ext_urls = URL_RE.findall(c)
+            if baseline['valid']:
+                for r in refs:
+                    if r in unmigrated_p:
+                        cited_unmigrated.add(r)
+                    elif r in pure_unmigrated_dw:
+                        cited_unmigrated.update(pure_unmigrated_dw[r])
+            d_src_ps = [x for x in NUM.findall(f.get('출처', '')) if x[0] == 'P']
+            d_is_new = baseline['valid'] and any(p in new_p for p in d_src_ps)
+            d_is_non_indep = bool(d_src_ps) and any(p in tier_bad_p for p in d_src_ps) and all(p in eff_bad_p for p in d_src_ps)
+            use_eff = d_is_new or d_is_non_indep
+            bad_p = eff_bad_p if use_eff else tier_bad_p
+            bad_d = eff_bad_d if use_eff else tier_bad_d
+            bad_w = eff_bad_w if use_eff else tier_bad_w
+
+            indep_cnt = len(ext_urls)
+            non_indep_cnt = 0
+            for r in refs:
+                if r not in seen:
+                    continue
+                rk = r[0]
+                if rk == 'P':
+                    if r in bad_p:
+                        non_indep_cnt += 1
+                    else:
+                        indep_cnt += 1
+                elif rk == 'D':
+                    if r in bad_d:
+                        non_indep_cnt += 1
+                    else:
+                        indep_cnt += 1
+                elif rk == 'W':
+                    if r in bad_w:
+                        non_indep_cnt += 1
+                    else:
+                        indep_cnt += 1
+
+            if (d_is_non_indep or non_indep_cnt > 0) and indep_cnt == 0:
+                err.append(f'{num}: AI 개입/미확인 출처를 독립 점검 근거로 사용할 수 없음')
+            elif non_indep_cnt > 0 and indep_cnt > 0:
+                warn.append(f'{num}: 점검 근거에 AI 개입/미확인 출처가 섞여 있음(독립 근거만 남길 것)')
+        elif kind == 'I':
+            for r in NUM.findall(f.get('근거', '')):
+                if r in tier_bad_w:
+                    err.append(f'{num}: AI 개입/미확인 출처에서 파생된 {r}를 I 근거로 직접 사용할 수 없음')
+
+    unmigrated_list = sorted((p, seen[p][1]) for p in unmigrated_p)
+    cited_list = sorted((p, seen[p][1]) for p in cited_unmigrated if p in seen)
+    return err, warn, {
+        'missing_tier_without_baseline': missing_without_baseline,
+        'unmigrated': unmigrated_list,
+        'cited_unmigrated': cited_list,
+    }
+
+
+def check_submitted_snapshots(text, seen):
+    err = []
+    for rel, t in text.items():
+        if not _is_submitted(rel):
+            continue
+        try:
+            header_text, has_body = _submitted_header_slice(t)
+            if not has_body:
+                err.append(f'{rel}: "## 제출 문안 원문" 구획이 없음')
+            headers = dict(re.findall(r'^- ([^:\n]{1,20}): ?(.*)$', header_text, re.M))
+            for h in SNAPSHOT_REQUIRED_HEADERS:
+                if h not in headers or not headers[h].strip():
+                    err.append(f'{rel}: "{h}" 머리말이 없거나 비었음')
+            tier = headers.get('작성 티어', '').strip()
+            if tier and tier not in SNAPSHOT_TIER_RANK:
+                err.append(f'{rel}: "작성 티어"의 값이 정해진 값이 아님: {tier[:40]}')
+            orig_val = headers.get('제출 문안 원본', '').strip()
+            if orig_val and orig_val != '없음':
+                if not ORIG_P_LIST_RE.fullmatch(orig_val):
+                    err.append(f'{rel}: "제출 문안 원본"은 "없음" 또는 P-번호만 적어야 함: {orig_val[:40]}')
+                else:
+                    orig_ps = [x for x in NUM.findall(orig_val) if x[0] == 'P']
+                    ranks = []
+                    all_ok = True
+                    for p in orig_ps:
+                        if p not in seen:
+                            all_ok = False
+                            continue
+                        p_tier = seen[p][0].get('작성 티어', '').strip()
+                        if not p_tier:
+                            err.append(f'{rel}: 제출 문안 원본 {p}의 작성 티어가 비어 있음(먼저 확정할 것)')
+                            all_ok = False
+                        elif p_tier == '해당 없음':
+                            err.append(f'{rel}: 제출 문안 원본 {p}의 작성 티어가 "해당 없음"일 수 없음')
+                            all_ok = False
+                        elif p_tier not in SNAPSHOT_TIER_RANK:
+                            all_ok = False
+                        else:
+                            ranks.append(SNAPSHOT_TIER_RANK[p_tier])
+                    if all_ok and ranks and tier in SNAPSHOT_TIER_RANK:
+                        if SNAPSHOT_TIER_RANK[tier] != max(ranks):
+                            err.append(f'{rel}: 제출 문안 원본({", ".join(orig_ps)})의 최대 개입 작성 티어와 불일치')
+        except Exception as e:  # 한 파일이 망가져도 나머지를 본다
+            err.append(f'{rel}: 읽을 수 없음 ({e})')
+    return err
+
+
+def check_full(root, project):
     err, warn, seen = [], [], {}
     text = dict(pages(root))
     for rel, t in text.items():
+        if _is_submitted(rel):
+            continue
         for num, f, where in entries(rel, t):
             if num in seen:
                 err.append(f'{num}: 번호가 겹침 ({seen[num][1]}, {where})')
@@ -162,10 +434,11 @@ def check_with_ignored(root, project):
                 err.append(f'{num}: 읽을 수 없음 ({e})')
 
     for rel, t in text.items():
-        for num in sorted(set(NUM.findall(t))):
+        scan_t = _submitted_header_slice(t)[0] if _is_submitted(rel) else t
+        for num in sorted(set(NUM.findall(scan_t))):
             if num not in seen:
                 err.append(f'{rel}: 없는 번호를 가리킴: {num}')
-        for link in re.findall(r'\]\(([^)\s]+)\)', t):
+        for link in re.findall(r'\]\(([^)\s]+)\)', scan_t):
             if not re.match(r'[a-z]+:', link) and not os.path.exists(os.path.join(root, os.path.dirname(rel), link.split('#')[0])):
                 err.append(f'{rel}: 끊긴 링크: {link}')
 
@@ -214,6 +487,12 @@ def check_with_ignored(root, project):
     e, w, ignored = check_originals(project, text, seen)
     err, warn = err + e, warn + w
 
+    baseline = parse_schema_baseline(text)
+    non_indep = non_independent_sources(seen, baseline)
+    te, tw, tier_meta = check_authorship_tier(seen, baseline, non_indep)
+    se = check_submitted_snapshots(text, seen)
+    err, warn = err + te + se, warn + tw
+
     for line in text.get('index.md', '').split('\n'):
         for path, rest in re.findall(r'\]\(((?:me|things)/[^)]+\.md)\)([^\[]*)', line):
             have = {k: len(re.findall(rf'^### {k}-\d{{4}}', text.get(path, ''), re.M)) for k in 'DW'}
@@ -245,7 +524,12 @@ def check_with_ignored(root, project):
         for rel in sorted(ta | tb):
             if rel not in ta or rel not in tb or not filecmp.cmp(os.path.join(a, rel), os.path.join(b, rel), shallow=False):
                 warn.append(f'두 벌의 스킬이 다름: {rel}')
-    return err, warn, seen, ignored
+    meta = {'baseline': baseline, **tier_meta}
+    return err, warn, seen, ignored, meta
+
+
+def check_with_ignored(root, project):
+    return check_full(root, project)[:4]
 
 
 def check(root, project):
@@ -260,9 +544,10 @@ def main(argv=None):
     ap.add_argument('--project', help='프로젝트 뿌리 (없으면 기록 뿌리의 위)')
     ap.add_argument('--fingerprint', metavar='경로', help='originals의 파일이나 폴더 (프로젝트 뿌리 기준)')
     ap.add_argument('--show-ignored', action='store_true', help='제외된 보조 메타파일 경로를 요약 줄 아래에 출력한다')
+    ap.add_argument('--show-unmigrated', action='store_true', help='구판 기준선 미만 미이행 P 목록을 대조 인용 우선으로 출력한다')
     a = ap.parse_args(argv)
-    if a.fingerprint and a.show_ignored:
-        print('--show-ignored는 --fingerprint와 함께 쓸 수 없음')
+    if a.fingerprint and (a.show_ignored or a.show_unmigrated):
+        print('--show-ignored/--show-unmigrated는 --fingerprint와 함께 쓸 수 없음')
         return 2
     if not os.path.isdir(a.root):
         print(f'기록 뿌리가 없음: {a.root}')
@@ -273,17 +558,39 @@ def main(argv=None):
         for p in found:
             print(f'- `{p}` {fingerprint(os.path.join(project, p))}')
         return 0 if found else 2
-    err, warn, seen, ignored = check_with_ignored(a.root, project)
+    err, warn, seen, ignored, meta = check_full(a.root, project)
     for e in err:
         print('[오류]', e)
     for w in warn:
         print('[경고]', w)
     n = {k: sum(x[0] == k for x in seen) for k in 'PDWIQ'}
+    bl = meta['baseline']
+    unmigrated = meta['unmigrated']
+    cited = meta['cited_unmigrated']
     suffix = f' (보조 제외 {len(ignored)}건)' if ignored else ''
+    if bl['valid'] and unmigrated:
+        suffix += f' (미이행 구판 {len(unmigrated)}건, 대조 인용 {len(cited)}건)'
     print('건수', ' '.join(f'{k} {v}' for k, v in n.items()), f'/ 오류 {len(err)} 경고 {len(warn)}{suffix}')
+    if bl['valid'] and not unmigrated:
+        print('[안내] 구판 미이행 0건 — career/schema-baseline.md를 제거하면 전수 v2 엄격 모드로 전환됩니다')
+    if not bl['present'] and meta['missing_tier_without_baseline']:
+        max_p = max((int(x[2:]) for x in seen if x[0] == 'P'), default=0)
+        print(f'[안내] 기존 위키에 구판 P가 있다면 career/schema-baseline.md에 "- v2_authorship_tier_from: {max_p + 1}"을 두어 구판 공존 모드로 전환할 수 있습니다')
     if a.show_ignored:
         for p in ignored:
             print(f'[제외] {p}')
+    if a.show_unmigrated:
+        if bl['present'] and not bl['valid']:
+            pass
+        elif not bl['valid'] or not unmigrated:
+            print('[안내] 미이행 구판 없음')
+        else:
+            cited_set = {p for p, _ in cited}
+            for p_num, rel in cited:
+                print(f'[대조 인용·우선 이행] {p_num} ({rel})')
+            for p_num, rel in unmigrated:
+                if p_num not in cited_set:
+                    print(f'[이행 필요] {p_num} ({rel})')
     return 1 if err else 0
 
 

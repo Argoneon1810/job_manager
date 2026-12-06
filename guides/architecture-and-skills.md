@@ -36,9 +36,9 @@ flowchart TD
 ```
 
 - **data → information → comprehension**:
-  - **data**: 증빙되거나 독립 자료와 교차 확인(`증빙됨`·`들어맞음`)된 사실.
+  - **data**: 증빙되거나 독립 자료와 교차 확인(`증빙됨`·`들어맞음`)된 사실. 대장(`sources/P`)의 `작성 티어` 5종으로 AI 개입·미확인 비독립 출처를 격리해 되먹임 오염을 기계 차단하며, 기존 위키는 선택 파일 `career/schema-baseline.md`(정수 기준선)로 구판 `P`의 기능을 유지하면서 신규 `P`부터 엄격 강제하고 점진 이행할 수 있습니다.
   - **information**: 특정 회사·직무를 전제하지 않고 여러 data를 연결해 사람을 설명한 글(사용자 확인 필수).
-  - **comprehension**: 특정 회사의 인재상과 직무에 맞춰 사용자를 재서술한 글(배경 자료·확인된 information·이번 작성 지시 세 가지가 모두 갖춰졌을 때만 작성 잠금 해제).
+  - **comprehension**: 특정 회사의 인재상과 직무에 맞춰 사용자를 재서술한 글(배경 자료·확인된 information·이번 작성 지시 세 가지가 모두 갖춰졌을 때만 작성 잠금 해제). 실제 제출이 끝난 최종 문안은 해당 건 면접·상담 준비 전용 선택 스냅샷 `tailored/<지원할 곳>/submitted.md`로 보관할 수 있으며, 상위 위키 역류와 타사 재사용을 금지합니다.
 
 ---
 
@@ -48,9 +48,9 @@ flowchart TD
 
 | 구분 | 대상 | 근거 표기 방식 |
 |---|---|---|
-| **감사 층** | `career/{sources,me,things,synthesis}/`, `tailored/<지원할 곳>/{match.md, comprehension.md, report.md}`, `interview.md` | 문장·항목마다 `P/D/W/I` 번호를 인라인으로 유지해 기계 검사(`check_records.py`)와 사후 검증을 보장 |
-| **열람 표면 (파일)** | `tailored/<지원할 곳>/materials.md` (및 허용된 초안·문안) | 지원 화면 옆에서 바로 읽을 수 있도록 본문에는 추적 코드를 넣지 않고, 파일 하단 `## 근거 대조 (감사 참조)` 표에 불릿·문단 단위로 근거를 연결(최종 저장 형태 그대로 날조 점검 통과) |
-| **열람 표면 (대화창)** | 커리어·지원 스킬의 단계 보고·초안 확인·모의 면접·비교 보고 | 앞머리에서 내부 번호·스킬 조항 번호·작업 파일 나열을 걷어내고, 지금 볼 핵심 파일과 결정할 것 중심으로 전달(사용자가 감사 내역을 직접 요청하거나 기록 점검 오류 보고 시 예외) |
+| **감사 층** | `career/{sources,me,things,synthesis}/`, `tailored/<지원할 곳>/{match.md, comprehension.md, report.md}`, `interview.md` | 문장·항목마다 `P/D/W/I` 번호를 인라인으로 유지해 기계 검사(`check_records.py`)와 사후 검증을 보장(`report.md`에 `## 4렌즈 분리 리뷰 요약` 포함) |
+| **열람 표면 (파일)** | `tailored/<지원할 곳>/materials.md` (및 허용된 초안·문안), 선택 스냅샷 `submitted.md` | `materials.md`는 지원 화면 옆에서 바로 읽을 수 있도록 본문 무번호 + 파일 하단 `## 근거 대조 (감사 참조)` 표로 연결하고 4렌즈 분리 리뷰를 통과시킨다. `submitted.md`는 필수 머리말 6개 아래 `## 제출 문안 원문`에 실제 제출 원문만 보관한다 |
+| **열람 표면 (대화창)** | 커리어·지원 스킬의 단계 보고·초안 확인·모의 면접·비교 보고 | 앞머리에서 내부 번호·스킬 조항 번호·작업 파일 나열을 걷어내고, 지금 볼 핵심 파일과 결정할 것 중심으로 전달(사용자가 감사 내역을 직접 요청하거나 기록 점검 오류·미이행 대조 인용 안내 시 예외) |
 
 ---
 
@@ -60,14 +60,14 @@ flowchart TD
 
 | 구분 | 스킬 | 담당 역할 | 기록 폴더 |
 |---|---|---|---|
-| ① 쌓기 | `career-record-keeper` | 자료 적재, 사실 점검, 위키 무결성 점검(`check_records.py`) | `career/{raw,sources,me,things}/` |
+| ① 쌓기 | `career-record-keeper` | 자료 적재, `작성 티어`·구판 기준선 관리, 사실 점검, 위키 무결성 점검(`check_records.py`) | `career/{raw,sources,me,things}/` |
 | ② 이해하기 | `interpret-career-record` | 사람 설명(information) 작성·확인, 경험 발굴 면담 | `career/synthesis/` |
-| ③ 지원 글 | `tailor-application` | 공고별 매칭, comprehension, `materials.md` 재료 작성 및 날조 점검 | `career/tailored/<지원할 곳>/` |
-| ④ 면접 준비 | `prepare-interview` | 제출 글·배경 기반 예상 질문, 답변 재료, 모의 연습, 역질문 | `career/tailored/<지원할 곳>/` |
+| ③ 지원 글 | `tailor-application` | 공고별 매칭, comprehension, `materials.md` 작성, 4렌즈 분리 리뷰(A 사실→B 외부 독자→C 양식·노하우→D 문체), 선택 `submitted.md` 보관 | `career/tailored/<지원할 곳>/` |
+| ④ 면접 준비 | `prepare-interview` | 실제 제출본(`originals/`·`submitted.md` 우선순위)·배경 기반 예상 질문, 답변 재료, 모의 연습, 역질문 | `career/tailored/<지원할 곳>/` |
 | ⑤ 고르고 정하기 | `weigh-career-options` | 지원처·공고·제안 비교, 처우 협상 준비, 진로 탐색, 결과 회고 | `career/tailored/decisions/` |
 | ⑥ 노하우 팩 | `build-knowhow-pack` | 비공개·출처불명 자료를 개인 노하우 팩(`write.md`·`check.md`)으로 가공 | `career/knowhow/` |
 | 자립 사본 | `commit-changes` | 커밋 메시지 형식·SemVer 점검(`check_commit_msg.py`) | — |
-| 자립 사본 | `career-fresh-review` | ②·③의 1회차 문장 근거 대조(말마디 대조) 무맥락 리뷰 규약 | — |
+| 자립 사본 | `career-fresh-review` | ②·③의 1회차 무맥락 검증(말마디 대조 `claim-tracer.md` · 렌즈 B 외부 독자 `external-reader.md`) 규약 | — |
 | 자립 사본 | `llm-wiki-maintainer` | Karpathy "LLM Wiki" 패턴의 일반 운영 절차(원문 링크 분리) | — |
 
 - **두 벌 동기화 및 지원 범위**: Claude Code(`.claude/skills/`)와 개방형 규약 경로(`.agents/skills/`)에 동일한 사본을 유지합니다. 스킬을 고칠 때는 `.claude/skills/`를 기준으로 수정한 뒤 `.agents/skills/`와 일치시킵니다. 헌법·스킬 파일 규약 자체는 개방형이지만, 이 하네스의 세션 시작 개인정보 보호·자가 보호 훅은 하네스별 훅 이벤트·페이로드·1턴 차단 방식에 강하게 의존하므로 **현재 지원 범위는 Claude Code와 Google Antigravity 2종**입니다. 다른 에이전틱 코딩 하네스에서 사용하려면 해당 하네스의 네이티브 훅에 이 저장소의 3종 이벤트(`session-start`·`prompt`·`pre-tool`)와 어댑터(`tools/guards/adapters.py`)를 정확히 매핑하는 준비가 필요하며, 매핑을 확인하신 분의 이슈·PR 기여를 환영합니다.

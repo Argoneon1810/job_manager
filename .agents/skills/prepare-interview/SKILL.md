@@ -28,8 +28,8 @@ description: "면접·채용 상담·코딩 테스트 뒤의 기술 면접·추�
 
 | 사전 조건 | 이유 | 없을 때의 조치 |
 |---|---|---|
-| `career/tailored/<지원할 곳>/`의 `comprehension.md`·`report.md` | 제출한 글에서 파생될 예상 질문 추출 | 제출 글 없이 배경 자료와 information만으로 준비하고 그 사실을 알린다 |
-| 실제 제출한 글의 원본(`originals/`, `sources/`) | 실제 제출본이 기준 | `tailored/`의 글을 실제로 제출했는지 한 번 묻는다(§6 1번) |
+| `career/tailored/<지원할 곳>/`의 `submitted.md`·`comprehension.md`·`report.md` | 실제 제출 스냅샷 및 제출 전 작성 보고서에서 예상 질문 추출 | 제출 글 없이 배경 자료와 information만으로 준비하고 그 사실을 알린다 |
+| 실제 제출한 글의 원본(`originals/`, `sources/`) 또는 스냅샷(`tailored/<지원할 곳>/submitted.md`) | 실제 제출본이 기준 (§6 1번 우선순위 적용) | 둘 다 없고 `materials.md`만 있으면 실제로 제출했는지 한 번 묻는다(§6 1번) |
 | `career/things/`의 해당 회사 문서 | 지원처 배경 자료 | §1 1번 적용 |
 | `career/synthesis/`, `career/me/` | 답변 재료 | 재료가 없는 질문은 빈 채로 표시한다 |
 
@@ -67,7 +67,10 @@ diff -r .claude/skills/prepare-interview .agents/skills/prepare-interview
 
 ## 6. 준비 절차
 
-1. **실제 제출한 글을 확인한다.** `originals/`에 있으면 그것이 기준이다. `originals/`에 없고 `tailored/`에만 있으면 이 글을 실제로 제출했는지 한 번만 묻는다.
+1. **실제 제출한 글을 우선순위에 따라 확인한다.**
+   - **1순위 (`originals/` 제출 전문 파일 + 필요 시 `submitted.md` 병행 확인):** `originals/`(및 연결된 `sources/P`)에 제출 문안 전문 파일(PDF 등)이 있으면 최우선 기준이다. 단, `originals/`에 접수증이나 일부 항목 캡처만 있고 `career/tailored/<지원할 곳>/submitted.md`에 전문 텍스트가 있으면 두 파일의 역할(공식 증빙·최신성 + 전문 텍스트)을 병행 확인하며, 내용이 어긋나면 `originals/` 최신본을 우선하고 `submitted.md` 갱신을 안내한다.
+   - **2순위 (`submitted.md` 단독):** `originals/`에 제출 파일이 없으면 `career/tailored/<지원할 곳>/submitted.md`를 실제 제출 문안 기준으로 채택한다. 이때 머리말의 `작성 티어`가 `AI 초안·본인 검토 승인` 또는 `모름`이면 사용자가 문안을 본인 말로 완전히 소화해 구두 설명할 수 있는지 확인하는 꼬리 질문(왜 그렇게 썼는지, 본인 담당 범위·구체 과정)을 우선 추출한다. `submitted.md` 머리말이 손상되어 `작성 티어`를 읽지 못하면 작업을 멈추지 않고 경고를 1줄 알린 뒤 본문 기준으로 준비를 이어간다(격리 복구).
+   - **3순위 (`materials.md`·`comprehension.md`만 존재):** 둘 다 없고 `materials.md`·`comprehension.md`만 있으면 이 글을 실제로 제출했는지 한 번만 묻고 진행한다.
 2. **예상 질문을 추출한다**(`interview.md`). 아래 네 가지 출처 영역에서 뽑고 각각 출처를 명시한다.
    - 배경 자료의 요구 조건과 담당 업무(W)
    - 제출한 글의 문장별 후속 질문: 왜, 어떻게, 본인 담당 범위, 결과, 다시 한다면
@@ -119,7 +122,7 @@ diff -r .claude/skills/prepare-interview .agents/skills/prepare-interview
 
 ## 12. 기록의 형식
 
-저장 경로는 `career/tailored/<지원할 곳>/interview.md`다. 문서 상단에 전형 유형(§5), 제출한 글(P-번호 또는 `tailored/` 파일), 배경 자료(W-번호와 마감 기한), 작성일을 적는다.
+저장 경로는 `career/tailored/<지원할 곳>/interview.md`다. 문서 상단에 전형 유형(§5), 제출한 글(P-번호, `submitted.md`, 또는 `tailored/` 파일 — 병행 확인·`작성 티어` 확인 결과 포함), 배경 자료(W-번호와 마감 기한), 작성일을 적는다.
 
 ```text
 | 예상 질문 | 출처 | 활용 가능한 재료 (I·D와 점검 상태) | 비어 있는 부분 | 연습 이력 (날짜) |
@@ -129,7 +132,7 @@ diff -r .claude/skills/prepare-interview .agents/skills/prepare-interview
 
 ## 13. 다른 스킬과의 계약
 
-- **읽어 오는 범위:** `tailor-application`의 `comprehension.md`·`report.md`, 확인된 information, 점검된 기재, 배경 자료. 이 스킬은 지원 문장을 새로 작성하지 않으므로 comprehension이 없어도 배경 자료만 있으면 수행할 수 있다.
+- **읽어 오는 범위:** `originals/`·`sources/`의 제출 원본, `tailor-application`의 `submitted.md`(있을 때 해당 건 면접·상담 준비 전용)·`comprehension.md`·`report.md`·`materials.md`, 확인된 information, 점검된 기재, 배경 자료. 이 스킬은 지원 문장을 새로 작성하지 않으므로 comprehension이 없어도 배경 자료만 있으면 수행할 수 있다.
 - **제공하는 범위:** 면접·상담 종료 후 발언(`raw/`로 유입). 상위 계층에 직접 쓰지 않는다.
 
 | 도입한 요소 | 출처 |
