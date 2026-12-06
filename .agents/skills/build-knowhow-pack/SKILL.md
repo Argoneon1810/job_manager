@@ -200,7 +200,7 @@ diff -r .claude/skills/build-knowhow-pack .agents/skills/build-knowhow-pack     
 
 | 주체 | 볼 수 있는 것 | 볼 수 없는 것 |
 |---|---|---|
-| 노하우 팩을 만드는 에이전트 | 전역 헌법, 프로젝트 헌법, 이 스킬, `career/things/`, `career/knowhow/`, 현재 대화 | 이전 세션 대화 |
+| 노하우 팩을 만드는 에이전트 | 전역 헌법(있으면), 프로젝트 헌법, 이 스킬, `career/things/`, `career/knowhow/`, 현재 대화 | 이전 세션 대화 |
 | 공개 `main`만 받은 외부 사용자 | 이 스킬, 템플릿, 헌법, 공개 스킬 ①~⑤ | 제작자의 `career/knowhow/` 및 `career/things/` |
 | 사용자 | 모든 파일 | — |
 
