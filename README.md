@@ -50,9 +50,10 @@
 | 브랜치 | 포함되는 파일 | 원격 푸시 |
 |---|---|---|
 | `main` | 하네스 본체(헌법, 스킬, 공용 `tools/`, 훅, README, 빈 폴더) | 가능 |
-| `personal/<이름>` | 하네스 본체 + 개인 기록(`career/`) | git 훅이 차단 |
+| `personal/<이름>` | 하네스 본체 + 개인 기록(`career/`, 개인 노하우 팩 `career/knowhow/` 포함) | git 훅이 차단 |
 
 - 원본 파일(`originals/`, `for-agent/`)은 어느 브랜치에도 커밋되지 않고 이 기기에만 남습니다. 백업은 직접 챙겨야 합니다.
+- 비공개 교육자료나 출처가 불명확한 작성 가이드는 `career/things/`에 적재한 뒤 ⑥ `build-knowhow-pack`으로 개인 브랜치 전용 `career/knowhow/` 노하우 팩으로 가공해 쓸 수 있습니다. 이 노하우 팩은 `main`에 승격하거나 수동 발췌 복붙하지 않습니다.
 - `.githooks/`가 차단하는 작업: `personal/`이 아닌 브랜치에 개인 기록을 커밋하거나 병합하는 일, 개인 브랜치나 기록이 담긴 이력을 원격에 푸시하는 일, 공개 대상 파일에 전화번호·이메일·주민등록번호 형식이 포함되는 일.
 - 훅은 켜져 있을 때만 동작합니다. 훅을 끄거나 수정해 생긴 유출은 막지 못합니다.
 - 개인 작업 폴더에서는 `personal/<이름>` 브랜치에 머무세요. `main`으로 브랜치를 전환하면 git이 작업 폴더에서 개인 기록을 감춥니다(삭제되는 것은 아니며 개인 브랜치로 돌아오면 다시 나타납니다). 하네스 본체를 고칠 때는 별도의 `main` 워크트리(`git worktree`)에서 수정·커밋한 뒤 개인 브랜치로 당겨오기만 합니다.
@@ -72,11 +73,12 @@ sh .githooks/test_hooks.sh
 | ③ | 지원할 곳에 맞춘 글의 재료 준비 | `tailor-application` |
 | ④ | 면접·채용 상담 준비 | `prepare-interview` |
 | ⑤ | 지원처·제안·진로 비교 및 의사결정 | `weigh-career-options` |
+| ⑥ | 비공개·출처불명 자료를 개인 노하우 팩(`career/knowhow/`)으로 가공·갱신 | `build-knowhow-pack` |
 | | 커밋 메시지 규칙(전역 스킬 사본) | `commit-changes` |
 | | ②의 문장 근거 대조(말마디 대조)에 쓰는 무맥락 리뷰 규약(일부 발췌 사본) | `career-fresh-review` |
 | | LLM 위키 패턴의 일반 운영 절차(원문 제외 사본) | `llm-wiki-maintainer` |
 
-스킬은 `.claude/skills/`(Claude Code)와 `.agents/skills/`(Antigravity)에 동일한 사본을 두 벌 유지합니다. 외부 웹 검색 스킬(`collect-sources`)은 이 저장소에 포함하지 않았으며, 해당 스킬이 없으면 외부 검색 단계를 건너뜁니다.
+스킬은 `.claude/skills/`(Claude Code)와 `.agents/skills/`(Antigravity)에 동일한 사본을 두 벌 유지합니다. 개인 노하우 팩(`career/knowhow/`)이 없어도 ③ `tailor-application`은 기본 공개 규칙만으로 그대로 동작하며, 개인 노하우 팩이 있으면 조건에 맞는 팩 1개만 지연 로드해 물리 2패스(작성 틀 `write.md` → 사후 점검표 `check.md`)로 결합합니다. 외부 웹 검색 스킬(`collect-sources`)은 이 저장소에 포함하지 않았으며, 해당 스킬이 없으면 외부 검색 단계를 건너뜁니다.
 
 ## 6. 알려진 한계와 향후 패치 과제
 
