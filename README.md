@@ -1,6 +1,6 @@
 # job_manager — 커리어를 기록해 두고 꺼내 쓰는 에이전트 하네스
 
-이력서, 증명서, 프로젝트, 채용 공고 같은 자료를 에이전트(Claude Code 또는 Antigravity)에게 건네면, 이 저장소 안의 개인 위키에 근거와 함께 쌓아 둡니다. 취업이나 이직이 필요할 때 매번 처음부터 자신을 다시 설명하지 않고, 검증된 사실에서 바로 지원 재료와 면접 준비를 꺼내 쓸 수 있습니다.
+이력서, 증명서, 프로젝트, 채용 공고 같은 자료를 에이전트에게 건네면, 이 저장소 안의 개인 위키에 근거와 함께 쌓아 둡니다. 취업이나 이직이 필요할 때 매번 처음부터 자신을 다시 설명하지 않고, 검증된 사실에서 바로 지원 재료와 면접 준비를 꺼내 쓸 수 있습니다.
 
 - **검증 전에는 사실로 쓰지 않습니다.** 자료에서 읽은 내용은 먼저 "기재"로 두고, 증빙되거나 독립 자료와 교차 확인된 것만 사실(data)로 사용합니다.
 - **사실을 지어내지 않습니다.** 근거 없는 수치 추정, 공고 키워드 억지 심기, 직함 변경, 성과 과장을 모두 날조로 금지합니다.
@@ -10,7 +10,7 @@
 
 ## 빠른 시작 (3단계)
 
-필요한 도구: **Claude Code 또는 Antigravity**, **git**(Windows는 Git Bash 포함), **Python 3**. 별도 전역 스킬이나 추가 설정 없이 이 저장소만으로 단독 동작합니다.
+필요한 도구: **에이전트**(`AGENTS.md`·`.agents/` 규약 지원 — 테스트 완료: **Claude Code**, **Google Antigravity**; 다른 호환 에이전트에서도 동작할 수 있으나 테스트하지 않음), **git**(Windows는 Git Bash 포함), **Python 3**. 별도 전역 스킬이나 추가 설정 없이 이 저장소만으로 단독 동작합니다.
 
 1. 이 저장소를 복제(clone)하거나 포크(fork)합니다.
 2. 내려받은 폴더에서 개인 기록 유출 방지 훅을 켭니다.
@@ -36,8 +36,9 @@
 
 ---
 
-## 라이선스 · 출처와 크레딧
+## 면책 · 라이선스 · 출처와 크레딧
 
+- **보안·유출 면책**: 이 저장소는 [Apache License 2.0](LICENSE) §7~§8에 따라 "있는 그대로(AS IS)" 제공됩니다. `.githooks/`는 실수를 줄이는 보조 안전장치일 뿐 절대적인 보안 보장이 아니며, `main` 브랜치로 직접 이동해 하네스를 거치지 않고 커밋·푸시하거나 `--no-verify` 강제 실행·훅 비활성화·GitHub 웹 직접 업로드 등으로 발생한 유출은 막지 못합니다. 브랜치 운영·커밋/푸시 검증·개인정보 보호의 최종 책임은 전적으로 사용자 본인에게 있습니다(자세한 한계는 [개인 기록 보관·브랜치·유출 방지](guides/privacy-and-branches.md) 참고).
 - **라이선스**: 이 저장소는 [Apache License 2.0](LICENSE)으로 배포됩니다. 복제·포크·수정·재배포 시 `LICENSE` 전문과 제3자 고지([`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md))를 함께 유지해야 합니다.
 - **LLM Wiki 패턴**: Andrej Karpathy의 아이디어(https://gist.github.com/karpathy/442a6bf555914893e9891c11519de94f)를 바탕으로 하며, `llm-wiki-maintainer`는 일반 운영 절차와 한국어 해설만 담고 원문은 링크로 연결합니다.
-- **제3자 참고·각색 고지**: Google `elephant-goldfish-model`(Apache 2.0) 기반 각색(`career-fresh-review`), MIT 라이선스 참고 프로젝트 3종(`ResumeSkills`, `career-ops`, `resume-tailoring-skill`), 무라이선스 선행 사례(`career-harvest`, 코드·원문 미복제), 미동봉 선택 외부 도구 6종의 출처와 라이선스는 [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md)에 정리되어 있습니다.
+- **제3자 참고·각색 및 미동봉 런타임·도구 고지**: Google `elephant-goldfish-model`(Apache 2.0) 기반 각색(`career-fresh-review`), MIT 라이선스 참고 프로젝트 3종(`ResumeSkills`, `career-ops`, `resume-tailoring-skill`), 무라이선스 선행 사례(`career-harvest`, 코드·원문 미복제), 미동봉 선택 외부 도구 6종, 그리고 실행 시 사용하는 미동봉 런타임(Python 3 표준 라이브러리 PSF License v2 및 내부 서드파티 라이선스 · Git GPLv2)의 출처와 라이선스는 [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md)에 정리되어 있습니다.

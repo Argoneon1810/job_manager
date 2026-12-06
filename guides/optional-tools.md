@@ -8,7 +8,7 @@
 
 ## 1. 추가 설치 없이 바로 읽는 기본 포맷 (Python 3 내장)
 
-`tools/extract_source.py`는 Python 3 표준 라이브러리만 사용해 아래 포맷을 OS 임시 경로에 안전하게 해독한 뒤 정리합니다.
+`tools/extract_source.py`는 외부 PyPI 패키지 없이 사용자 기기에 설치된 Python 3 표준 라이브러리만 사용해 아래 포맷을 OS 임시 경로에 안전하게 해독한 뒤 정리합니다. 이 저장소는 Python 런타임이나 표준 라이브러리를 동봉·재배포하지 않으며, 실행 시 Python 3(PSF License Version 2 및 표준 라이브러리 내부 제3자 라이선스)이 적용됩니다([`THIRD_PARTY_NOTICES.md` §5](../THIRD_PARTY_NOTICES.md) 참고).
 
 - **오피스 문서**: `.hwpx`, `.docx`, `.pptx`
 - **압축·내보내기 번들**: `.zip` (2단 중첩 `.zip` 및 Notion `Markdown & CSV` 내보내기 포함)

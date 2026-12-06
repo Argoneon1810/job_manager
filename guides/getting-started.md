@@ -10,7 +10,7 @@
 
 | 필요한 도구 | 역할 | 확인 명령 |
 |---|---|---|
-| Claude Code 또는 Antigravity | 이 폴더의 헌법(`CLAUDE.md` = `AGENTS.md`)과 스킬을 읽고 작업하는 에이전트 | 각 도구 설치 확인 |
+| 에이전트 (테스트 완료: Claude Code, Google Antigravity) | 이 폴더의 헌법(`CLAUDE.md` = `AGENTS.md`)과 스킬(`.claude/skills/` = `.agents/skills/`)을 읽고 작업하는 에이전트. `AGENTS.md`·`.agents/` 규약을 지원하는 다른 에이전트에서도 동작할 수 있으나 테스트하지 않았으며, 에이전트 전용 라이프사이클 훅(`.claude/settings.json` 등)은 자동 동작하지 않을 수 있음 | 각 도구 설치 확인 |
 | git (Windows는 Git Bash 포함 설치) | 개인 기록 이력 관리 및 유출 방지 git 훅 실행 | `git --version` |
 | Python 3 | 위키 무결성 검사(`check_records.py`) 및 기본 문서 포맷 해독(`tools/extract_source.py`) | `python --version` |
 
@@ -37,7 +37,7 @@
      ```powershell
      & "C:\Program Files\Git\bin\bash.exe" .githooks/test_hooks.sh
      ```
-4. 이 폴더에서 Claude Code 또는 Antigravity를 엽니다. 첫 기록을 남기기 전에 에이전트가 개인 브랜치(`personal/<이름>`)를 만들고, 이후 모든 개인 기록은 그 브랜치에만 커밋합니다.
+4. 이 폴더에서 에이전트(테스트 완료: Claude Code, Google Antigravity)를 엽니다. 첫 기록을 남기기 전에 에이전트가 개인 브랜치(`personal/<이름>`)를 만들고, 이후 모든 개인 기록은 그 브랜치에만 커밋합니다.
 
 ---
 

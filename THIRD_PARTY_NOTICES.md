@@ -146,3 +146,14 @@ SOFTWARE.
 | `photocraft-cli` | `.psd` | https://github.com/storytold/photocraft | MIT OR Apache License 2.0 | 사전 빌드 CLI 바이너리 |
 | `wordcraft-cli` | `.doc` | https://github.com/storytold/wordcraft | MIT OR Apache License 2.0 | 사전 빌드 CLI 바이너리 |
 | `soffice` (LibreOffice) | `.doc` | https://www.libreoffice.org/ | MPL-2.0 (일부 제3자 컴포넌트 별도 라이선스) | 범용 오피스 스위트 |
+
+---
+
+## 5. 동봉하지 않는 런타임 환경 및 표준 라이브러리 (Python 3 · Git)
+
+이 저장소의 Python 스크립트(`tools/`, `.claude/skills/*/scripts/`, `.agents/skills/*/scripts/`)는 외부 PyPI 패키지 의존성 없이 **Python 3 표준 라이브러리만** 호출합니다. 이 저장소는 Python 런타임·표준 라이브러리·Git 바이너리를 **동봉하거나 재배포하지 않으며**, 사용자가 자기 기기에 별도로 설치한 실행 환경을 호출합니다. 각 실행 환경의 라이선스 적용 관계는 다음과 같습니다.
+
+| 구성요소 | 사용 범위 | 배포 여부 | 적용 라이선스 (`2026-12-06` 확인) | 참고 URL |
+|---|---|---|---|---|
+| **Python 3 및 표준 라이브러리** | `tools/extract_source.py`, `check_records.py`, `check_commit_msg.py` 실행 (`zipfile`, `xml`, `email`, `html`, `hashlib`, `json`, `subprocess`, `tempfile` 등 표준 모듈) | 미동봉 (사용자 기기 설치본 실행) | **PSF License Version 2** (Python Software Foundation License) 및 표준 라이브러리 내부 제3자 구성요소 라이선스(배포판 구성에 따라 `zlib`, `expat`, `OpenSSL`, `SQLite` 등 개별 라이선스 적용) | https://docs.python.org/3/license.html (및 사용자 기기 Python 설치 경로의 `LICENSE.txt`) |
+| **Git** | 개인·공유 브랜치 관리 및 `.githooks/` 실행 | 미동봉 (사용자 기기 설치본 실행) | **GNU General Public License v2.0** (GPL-2.0) | https://git-scm.com/ |
