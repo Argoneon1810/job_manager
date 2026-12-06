@@ -10,7 +10,7 @@
 
 | 필요한 도구 | 역할 | 확인 명령 |
 |---|---|---|
-| 에이전트 (테스트 완료: Claude Code, Google Antigravity) | 이 폴더의 헌법(`CLAUDE.md` = `AGENTS.md`)과 스킬(`.claude/skills/` = `.agents/skills/`)을 읽고 작업하는 에이전트. `AGENTS.md`·`.agents/` 규약을 지원하는 다른 에이전트에서도 동작할 수 있으나 테스트하지 않았으며, 에이전트 전용 라이프사이클 훅(`.claude/settings.json` 등)은 자동 동작하지 않을 수 있음 | 각 도구 설치 확인 |
+| 에이전트 (지원: Claude Code, Google Antigravity) | 이 폴더의 헌법(`CLAUDE.md` = `AGENTS.md`), 스킬(`.claude/skills/` = `.agents/skills/`), 세션 보호 가드 훅을 실행하는 에이전트. 다른 에이전틱 코딩 하네스에서는 네이티브 훅 규격이 달라 그대로 동작하지 않으므로 해당 하네스 훅에 `tools/session_guard.py`·`tools/guards/adapters.py`를 정확히 매핑하는 선행 준비가 필요함(매핑 확인 시 이슈·PR 기여 환영) | 각 도구 설치 확인 |
 | git (Windows는 Git Bash 포함 설치) | 개인 기록 이력 관리 및 유출 방지 git 훅 실행 | `git --version` |
 | Python 3 | 위키 무결성 검사(`check_records.py`) 및 기본 문서 포맷 해독(`tools/extract_source.py`) | `python --version` |
 

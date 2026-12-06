@@ -10,7 +10,8 @@
 
 ## 빠른 시작 (3단계)
 
-필요한 도구: **에이전트**(`AGENTS.md`·`.agents/` 규약 지원 — 테스트 완료: **Claude Code**, **Google Antigravity**; 다른 호환 에이전트에서도 동작할 수 있으나 테스트하지 않음), **git**(Windows는 Git Bash 포함), **Python 3**. 별도 전역 스킬이나 추가 설정 없이 이 저장소만으로 단독 동작합니다.
+필요한 도구: **에이전트**(지원: **Claude Code**, **Google Antigravity**), **git**(Windows는 Git Bash 포함), **Python 3**. 별도 전역 스킬이나 추가 설정 없이 이 저장소만으로 단독 동작합니다.
+- 다른 에이전틱 코딩 하네스에서는 헌법(`AGENTS.md`)·스킬(`.agents/skills/`)만으로는 이 저장소의 개인정보 보호 가드 훅이 동작하지 않습니다. 타 하네스에서 사용하려면 해당 하네스의 네이티브 훅 이벤트·입출력 규격에 이 저장소의 훅(`tools/session_guard.py`, `tools/guards/adapters.py`)을 정확히 매핑하는 선행 준비가 필요하며, 매핑을 확인하신 분은 이슈나 PR로 기여해 주시면 감사하겠습니다.
 
 1. 이 저장소를 복제(clone)하거나 포크(fork)합니다.
 2. 내려받은 폴더에서 개인 기록 유출 방지 훅을 켭니다.
@@ -39,7 +40,7 @@
 
 ## 면책 · 라이선스 · 출처와 크레딧
 
-- **보안·유출 면책**: 이 저장소는 [Apache License 2.0](LICENSE) §7~§8에 따라 "있는 그대로(AS IS)" 제공됩니다. `.githooks/`와 세션 시작 개인정보 보호 가드 훅(`.claude/settings.json`, `.agents/hooks.json`, `tools/session_guard.py`)은 실수를 줄이는 보조 안전장치일 뿐 절대적인 보안 보장이 아니며, `main` 브랜치로 직접 이동해 하네스를 거치지 않고 커밋·푸시하거나 `--no-verify` 강제 실행·훅 비활성화·미검증 에이전트 사용·GitHub 웹 직접 업로드 등으로 발생한 유출은 막지 못합니다. LLM 프로바이더로의 전송 범위 결정, 사전 마스킹, 브랜치 운영 및 최종 확인 책임은 전적으로 사용자 본인에게 있습니다(자세한 한계와 마스킹 체크리스트는 [개인 기록 보관·브랜치·유출 방지](guides/privacy-and-branches.md) 참고).
+- **보안·유출 면책**: 이 저장소는 [Apache License 2.0](LICENSE) §7~§8에 따라 "있는 그대로(AS IS)" 제공됩니다. `.githooks/`와 세션 시작 개인정보 보호 가드 훅(`.claude/settings.json`, `.agents/hooks.json`, `tools/session_guard.py`)은 실수를 줄이는 보조 안전장치일 뿐 절대적인 보안 보장이 아니며, `main` 브랜치로 직접 이동해 하네스를 거치지 않고 커밋·푸시하거나 `--no-verify` 강제 실행·훅 비활성화·미지원 에이전트 사용·GitHub 웹 직접 업로드 등으로 발생한 유출은 막지 못합니다. LLM 프로바이더로의 전송 범위 결정, 사전 마스킹, 브랜치 운영 및 최종 확인 책임은 전적으로 사용자 본인에게 있습니다(자세한 한계와 마스킹 체크리스트는 [개인 기록 보관·브랜치·유출 방지](guides/privacy-and-branches.md) 참고).
 - **라이선스**: 이 저장소는 [Apache License 2.0](LICENSE)으로 배포됩니다. 복제·포크·수정·재배포 시 `LICENSE` 전문과 제3자 고지([`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md))를 함께 유지해야 합니다.
 - **LLM Wiki 패턴**: Andrej Karpathy의 아이디어(https://gist.github.com/karpathy/442a6bf555914893e9891c11519de94f)를 바탕으로 하며, `llm-wiki-maintainer`는 일반 운영 절차와 한국어 해설만 담고 원문은 링크로 연결합니다.
 - **제3자 참고·각색 및 미동봉 런타임·도구 고지**: Google `elephant-goldfish-model`(Apache 2.0) 기반 각색(`career-fresh-review`), MIT 라이선스 참고 프로젝트 3종(`ResumeSkills`, `career-ops`, `resume-tailoring-skill`), 무라이선스 선행 사례(`career-harvest`, 코드·원문 미복제), 미동봉 선택 외부 도구 6종, 그리고 실행 시 사용하는 미동봉 런타임(Python 3 표준 라이브러리 PSF License v2 및 내부 서드파티 라이선스 · Git GPLv2)의 출처와 라이선스는 [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md)에 정리되어 있습니다.
