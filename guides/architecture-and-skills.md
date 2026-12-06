@@ -1,0 +1,83 @@
+# 구조와 스킬 (`guides/architecture-and-skills.md`)
+
+> [← 대문 (`README.md`)](../README.md) · [처음 설정](getting-started.md) · [포맷과 선택 도구](optional-tools.md) · [개인 기록·브랜치 보안](privacy-and-branches.md)
+
+이 문서는 `job_manager`가 커리어 기록을 다루는 계층 구조, 감사 층과 사용자 열람 표면의 분리 방식, 그리고 9개 프로젝트 스킬의 역할을 설명합니다. 세부 규칙(프로젝트 헌법)은 저장소 루트의 [`AGENTS.md`](../AGENTS.md)(=`CLAUDE.md`)에 있습니다.
+
+---
+
+## 1. 단방향 데이터 계층과 두 경로
+
+`job_manager`는 **"이 사람에 대해 쓰기(`career/`)"**와 **"이 사람과 대화·전달하기(`preferences/`)"** 두 경로를 물리적으로 분리합니다. `career/` 안의 데이터는 위에서 아래로만 흐르며, 아래 층의 지원 글은 사용자가 "실제로 제출했다"고 밝히며 건넬 때만 원본으로 다시 읽습니다.
+
+```mermaid
+flowchart TD
+  subgraph WRITE["쓰기 경로 — 커리어 위키 (career/)"]
+    RAW["originals/ · career/raw/ — 원본 (수정 금지)"]
+    REC["sources/ · me/ · things/ — 대장 · 나에 관한 기재 · 외부 사실"]
+    SYN["synthesis/ (information) — 회사 무관 사람 설명"]
+    KH["knowhow/ (선택) — 개인 비공개 작성 노하우 팩"]
+    AUD["tailored/(지원할 곳)/ 감사 층 — match · comprehension · report"]
+    DEC["tailored/decisions/ — 후보 · 제안 · 진로 비교"]
+    RAW --> REC
+    REC --> SYN
+    REC --> KH
+    SYN --> AUD
+    KH --> AUD
+    REC --> DEC
+  end
+
+  subgraph PREF["대화·전달 경로 (preferences/)"]
+    COMM["preferences/communication.md — 보고 · 열람 선호 (개인 브랜치 전용)"]
+  end
+
+  AUD --> SURF["사용자 열람 표면 — materials.md 본문(추적 코드 분리 + 하단 근거 표) · 대화창 보고"]
+  COMM --> SURF
+```
+
+- **data → information → comprehension**:
+  - **data**: 증빙되거나 독립 자료와 교차 확인(`증빙됨`·`들어맞음`)된 사실.
+  - **information**: 특정 회사·직무를 전제하지 않고 여러 data를 연결해 사람을 설명한 글(사용자 확인 필수).
+  - **comprehension**: 특정 회사의 인재상과 직무에 맞춰 사용자를 재서술한 글(배경 자료·확인된 information·이번 작성 지시 세 가지가 모두 갖춰졌을 때만 작성 잠금 해제).
+
+---
+
+## 2. 감사 층과 사용자 열람 표면의 분리
+
+근거 추적과 읽기 편함을 함께 지키기 위해 산출물을 두 표면으로 나눕니다.
+
+| 구분 | 대상 | 근거 표기 방식 |
+|---|---|---|
+| **감사 층** | `career/{sources,me,things,synthesis}/`, `tailored/<지원할 곳>/{match.md, comprehension.md, report.md}`, `interview.md` | 문장·항목마다 `P/D/W/I` 번호를 인라인으로 유지해 기계 검사(`check_records.py`)와 사후 검증을 보장 |
+| **열람 표면 (파일)** | `tailored/<지원할 곳>/materials.md` (및 허용된 초안·문안) | 지원 화면 옆에서 바로 읽을 수 있도록 본문에는 추적 코드를 넣지 않고, 파일 하단 `## 근거 대조 (감사 참조)` 표에 불릿·문단 단위로 근거를 연결(최종 저장 형태 그대로 날조 점검 통과) |
+| **열람 표면 (대화창)** | 커리어·지원 스킬의 단계 보고·초안 확인·모의 면접·비교 보고 | 앞머리에서 내부 번호·스킬 조항 번호·작업 파일 나열을 걷어내고, 지금 볼 핵심 파일과 결정할 것 중심으로 전달(사용자가 감사 내역을 직접 요청하거나 기록 점검 오류 보고 시 예외) |
+
+---
+
+## 3. 스킬 9종 구성
+
+커리어 관리 영역(①②), 입사 지원 영역(③④⑤), 개인 비공개 노하우 가공 영역(⑥) 6종과 저장소 단독 동작을 위한 자립 사본 스킬 3종을 포함합니다.
+
+| 구분 | 스킬 | 담당 역할 | 기록 폴더 |
+|---|---|---|---|
+| ① 쌓기 | `career-record-keeper` | 자료 적재, 사실 점검, 위키 무결성 점검(`check_records.py`) | `career/{raw,sources,me,things}/` |
+| ② 이해하기 | `interpret-career-record` | 사람 설명(information) 작성·확인, 경험 발굴 면담 | `career/synthesis/` |
+| ③ 지원 글 | `tailor-application` | 공고별 매칭, comprehension, `materials.md` 재료 작성 및 날조 점검 | `career/tailored/<지원할 곳>/` |
+| ④ 면접 준비 | `prepare-interview` | 제출 글·배경 기반 예상 질문, 답변 재료, 모의 연습, 역질문 | `career/tailored/<지원할 곳>/` |
+| ⑤ 고르고 정하기 | `weigh-career-options` | 지원처·공고·제안 비교, 처우 협상 준비, 진로 탐색, 결과 회고 | `career/tailored/decisions/` |
+| ⑥ 노하우 팩 | `build-knowhow-pack` | 비공개·출처불명 자료를 개인 노하우 팩(`write.md`·`check.md`)으로 가공 | `career/knowhow/` |
+| 자립 사본 | `commit-changes` | 커밋 메시지 형식·SemVer 점검(`check_commit_msg.py`) | — |
+| 자립 사본 | `career-fresh-review` | ②·③의 1회차 문장 근거 대조(말마디 대조) 무맥락 리뷰 규약 | — |
+| 자립 사본 | `llm-wiki-maintainer` | Karpathy "LLM Wiki" 패턴의 일반 운영 절차(원문 링크 분리) | — |
+
+- **두 벌 동기화**: Claude Code(`.claude/skills/`)와 Antigravity(`.agents/skills/`)에 동일한 사본을 유지합니다. 스킬을 고칠 때는 `.claude/skills/`를 기준으로 수정한 뒤 `.agents/skills/`와 일치시킵니다.
+- **단독 동작 · 전역 환경 병행**: 별도 전역 웹 검색·작업 관리 스킬이 없어도 프로젝트 헌법 `### 4.1` 공통 4대 안전선과 각 스킬의 탐색 상한만으로 자립 동작합니다. 사용자의 전역 스킬이나 전역 헌법이 함께 있는 환경에서는 충돌 없이 병행하며, 규칙이 부딪히면 더 엄격한 안전 규칙을 적용하고 알립니다.
+- **권위 우선순위 (6단계 단일 사슬)**: `프로젝트 헌법(§1~§4.1) > 공개 스킬 불변 안전장치 > 지원처 전용 things/(지원 방법) > 개인 범용 노하우 팩(career/knowhow/) > 대화·전달 선호(preferences/communication.md) > 공개 스킬의 순수 기본 작성 관행`.
+
+---
+
+## 4. 알려진 한계와 향후 방향
+
+- **Notion 직접 수집 미포함**: 읽기 전용 Notion 수집은 별도 도구 완성 뒤 통합 예정입니다(현재는 `Markdown & CSV` 내보내기 `.zip`으로 처리).
+- **외부 포맷 도구 모듈러화 검토**: `.hwp`·`.psd`·`.doc` 선택 CLI 연동 외에 사용자 정의 포맷 어댑터를 확장하는 구조는 추후 개선 과제로 관리하고 있습니다.
+- **라이선스 및 제3자 고지**: 이 저장소는 [Apache License 2.0](../LICENSE)이며, 참고 프로젝트·각색 출처·선택 외부 도구 라이선스는 [`THIRD_PARTY_NOTICES.md`](../THIRD_PARTY_NOTICES.md)에 모두 정리되어 있습니다.
