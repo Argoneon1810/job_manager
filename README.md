@@ -90,3 +90,4 @@ sh .githooks/test_hooks.sh
 
 - **이 하네스의 바탕인 "LLM Wiki" 패턴은 Andrej Karpathy의 아이디어입니다.** 원문: https://gist.github.com/karpathy/442a6bf555914893e9891c11519de94f. `llm-wiki-maintainer`는 그 패턴의 일반 운영 절차와 한국어 해설만 담고 있으며, 원문 전문은 옮기지 않고 링크로만 연결합니다. 원문을 확인·대조한 날짜와 당시 판의 해시는 해당 폴더의 `NOTICE.md`에 있습니다.
 - `career-fresh-review`의 규약은 Google의 `elephant-goldfish-model`(Apache License 2.0)을 바탕으로 각색한 문서입니다. 자세한 내용은 해당 폴더의 `NOTICE.md`에 있습니다.
+- 커리어·지원 스킬 설계 시 개념과 절차 요소를 참고한 MIT 라이선스 공개 프로젝트 3종(`Paramchoudhary/ResumeSkills`, `poferraz/career-ops`, `varunr89/resume-tailoring-skill`)의 기준 커밋과 `LICENSE` 원문, 그리고 무라이선스 선행 사례(`career-harvest`, 코드·원문 미복제) 표기는 [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md)에 정리되어 있습니다.
