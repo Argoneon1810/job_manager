@@ -60,8 +60,8 @@ flowchart TD
 
 | 구분 | 스킬 | 담당 역할 | 기록 폴더 |
 |---|---|---|---|
-| ① 쌓기 | `career-record-keeper` | 자료 적재, `작성 티어`·구판 기준선 관리, 사실 점검, 위키 무결성 점검(`check_records.py`) | `career/{raw,sources,me,things}/` |
-| ② 이해하기 | `interpret-career-record` | 사람 설명(information) 작성·확인, 경험 발굴 면담 | `career/synthesis/` |
+| ① 쌓기 | `career-record-keeper` | 자료 적재, 단기 마감 부분 출발 시 장기 회수 후보 분리 기록, `작성 티어`·구판 기준선 관리, 사실 점검, 위키 무결성 점검(`check_records.py`) | `career/{raw,sources,me,things}/` |
+| ② 이해하기 | `interpret-career-record` | ①→② 위키 준비도 진단·주제별 선행 배치 점검, 사람 설명(information) 작성·확인, 경험 발굴·미설명 실전 작업물 언어화 면담, 미뤄 둔 항목 브리핑 | `career/synthesis/` |
 | ③ 지원 글 | `tailor-application` | 공고별 매칭, comprehension, `materials.md` 작성, 4렌즈 분리 리뷰(A 사실→B 외부 독자→C 양식·노하우→D 문체), 선택 `submitted.md` 보관 | `career/tailored/<지원할 곳>/` |
 | ④ 면접 준비 | `prepare-interview` | 실제 제출본(`originals/`·`submitted.md` 우선순위)·배경 기반 예상 질문, 답변 재료, 모의 연습, 역질문 | `career/tailored/<지원할 곳>/` |
 | ⑤ 고르고 정하기 | `weigh-career-options` | 3축 외부 기업 조사(자사 기재 단독·부분 충족 경고), 선택 보조(투명 1차 소거·우선 검토 풀/트레이드오프 병치), 제안 비교·처우 협상·진로 탐색·회고 | `career/tailored/decisions/` |
