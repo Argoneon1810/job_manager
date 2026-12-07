@@ -1,0 +1,26 @@
+{
+  "schema_version": 1,
+  "key_aliases": {
+    "cert:정처기": "cert:정보처리기사",
+    "cert:정보처리산업기사": "cert:정보처리산업기사",
+    "lang:토스": "lang:toeic_speaking",
+    "lang:토익스피킹": "lang:toeic_speaking",
+    "lang:오픽": "lang:opic",
+    "lang:토익": "lang:toeic",
+    "exp:경력": "exp:years",
+    "edu:학력": "edu:level"
+  },
+  "value_aliases": {
+    "k8s": "kubernetes",
+    "py": "python",
+    "ts": "typescript",
+    "js": "javascript",
+    "reactjs": "react",
+    "nextjs": "next",
+    "nodejs": "node",
+    "postgres": "postgresql",
+    "golang": "go",
+    "cpp": "cpp",
+    "csharp": "csharp"
+  }
+}

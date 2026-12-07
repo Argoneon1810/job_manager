@@ -1,0 +1,56 @@
+{
+  "schema_version": 1,
+  "scales": {
+    "education_level": [
+      "none",
+      "associate",
+      "bachelor",
+      "master",
+      "doctor"
+    ],
+    "opic": [
+      "NL",
+      "NM",
+      "NH",
+      "IL",
+      "IM1",
+      "IM2",
+      "IM3",
+      "IH",
+      "AL"
+    ],
+    "toeic_speaking": [
+      "NL",
+      "NM",
+      "NH",
+      "IL",
+      "IM1",
+      "IM2",
+      "IM3",
+      "IH",
+      "AL"
+    ],
+    "cefr": [
+      "A1",
+      "A2",
+      "B1",
+      "B2",
+      "C1",
+      "C2"
+    ],
+    "jlpt": [
+      "N5",
+      "N4",
+      "N3",
+      "N2",
+      "N1"
+    ],
+    "kr_tech_cert": [
+      "기능사",
+      "산업기사",
+      "기사",
+      "기능장",
+      "기술사"
+    ]
+  }
+}
