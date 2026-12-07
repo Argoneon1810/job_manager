@@ -188,18 +188,6 @@ def _demote_red_flag_record(
     return None
 
 
-def _recompute_representative_signal(item: dict[str, Any]) -> None:
-    """복수 공고 posting_notes가 있고 대표 signal이 강등 대상이었다면 우선순위에 맞게 보정한다."""
-    notes = item.get("posting_notes")
-    if not isinstance(notes, list) or not notes:
-        return
-    # posting_notes가 존재할 때 명시적 우선순위 clear > insufficient_data > caution > red_flag 확인
-    best = min((n["signal"] for n in notes), key=lambda s: SIGNAL_PRIORITY[s])
-    # 단, 회사 수준 자체가 이미 red_flag/caution인데 posting_notes와 다른 경우 회사 판정을 임의 승격하지 않음
-    if item["signal"] == "red_flag" and all(n["signal"] != "red_flag" for n in notes):
-        item["signal"] = best
-
-
 def validate_and_normalize_map_payload(
     raw_payload: Any,
     *,
@@ -210,18 +198,22 @@ def validate_and_normalize_map_payload(
 ) -> tuple[dict[str, Any], list[str]]:
     if lens not in VALID_LENSES_SET:
         raise PathBoundaryError(f"허용되지 않은 lens입니다: {lens!r}")
-    if not isinstance(batch_index, int) or batch_index < 1:
+    if isinstance(batch_index, bool) or not isinstance(batch_index, int) or batch_index < 1:
         raise PathBoundaryError(f"--batch는 1 이상의 정수여야 합니다: {batch_index!r}")
     if not isinstance(raw_payload, dict):
         raise MarketError("Map 응답 최상위 JSON은 객체여야 합니다.")
 
-    if "schema_version" in raw_payload and raw_payload["schema_version"] != SCHEMA_VERSION:
+    if "schema_version" in raw_payload and (
+        isinstance(raw_payload["schema_version"], bool) or raw_payload["schema_version"] != SCHEMA_VERSION
+    ):
         raise MarketError(
             f"Map 응답 schema_version은 {SCHEMA_VERSION}이어야 합니다(실제: {raw_payload['schema_version']!r})."
         )
     if "lens" in raw_payload and raw_payload["lens"] != lens:
         raise MarketError(f"Map 응답 lens({raw_payload['lens']!r})가 --lens({lens!r})와 다릅니다.")
-    if "batch_index" in raw_payload and raw_payload["batch_index"] != batch_index:
+    if "batch_index" in raw_payload and (
+        isinstance(raw_payload["batch_index"], bool) or raw_payload["batch_index"] != batch_index
+    ):
         raise MarketError(
             f"Map 응답 batch_index({raw_payload['batch_index']!r})가 --batch({batch_index!r})와 다릅니다."
         )
@@ -240,6 +232,7 @@ def validate_and_normalize_map_payload(
     payload["batch_index"] = batch_index
 
     warnings: list[str] = []
+    seen_cids: set[str] = set()
     for idx, item in enumerate(payload["items"]):
         if not isinstance(item, dict):
             raise MarketError(f"Map items[{idx}]는 객체여야 합니다.")
@@ -247,6 +240,9 @@ def validate_and_normalize_map_payload(
         if not isinstance(cid, str) or not cid.strip():
             raise MarketError(f"Map items[{idx}].company_id가 필요합니다.")
         validate_company_id(cid)
+        if cid in seen_cids:
+            raise MarketError(f"Map items 내 중복된 company_id가 있습니다: {cid!r}")
+        seen_cids.add(cid)
         sig = item.get("signal")
         if sig not in VALID_SIGNALS:
             raise MarketError(f"Map items[{idx}].signal 허용 외 값: {sig!r}")
@@ -415,12 +411,20 @@ def merge_run(
 
         valid_red_flags = [it for it in lens_items if it.get("signal") == "red_flag"]
         pnote_red_or_caution = [pn for pn in pnotes if pn.get("signal") in ("caution", "red_flag")]
-        has_non_clear_lens = any(it.get("signal") != "clear" for it in lens_items) or not lens_items
+        missing_lenses = [ln for ln in lenses if ln not in entry["lenses"]]
+        has_non_clear_lens = (
+            any(it.get("signal") != "clear" for it in lens_items)
+            or not lens_items
+            or bool(missing_lenses)
+        )
 
         if valid_red_flags:
             red_flag_eliminated.append({**entry, "recoverable": True})
         elif has_non_clear_lens or pnote_red_or_caution:
-            lens_conflict.append(entry)
+            if missing_lenses:
+                lens_conflict.append({**entry, "missing_lenses": missing_lenses})
+            else:
+                lens_conflict.append(entry)
         else:
             clean_pass.append(entry)
 

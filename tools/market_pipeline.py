@@ -268,9 +268,12 @@ def _cmd_merge_run(args: argparse.Namespace) -> int:
     if args.filter_output:
         fpath = ensure_safe_input_file(args.filter_output)
         try:
-            filter_output = json.loads(fpath.read_text(encoding="utf-8"))
+            loaded_fo = json.loads(fpath.read_text(encoding="utf-8"))
         except json.JSONDecodeError as exc:
             raise MarketError(f"--filter-output JSON 손상: {exc}") from exc
+        if not isinstance(loaded_fo, dict):
+            raise MarketError("--filter-output 최상위 JSON은 객체(dict)여야 합니다.")
+        filter_output = loaded_fo
 
     store = MarketStore.load(market_dir)
     res = merge_run(

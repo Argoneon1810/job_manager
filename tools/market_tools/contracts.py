@@ -248,7 +248,7 @@ def load_json_checked(
         raise MarketError(f"{desc} 최상위 JSON은 객체(dict)여야 합니다.")
     if expected_version is not None:
         ver = obj.get("schema_version")
-        if ver != expected_version:
+        if isinstance(ver, bool) or ver != expected_version:
             raise MarketError(
                 f"{desc} 지원되지 않는 schema_version입니다(기대 {expected_version}, 실제 {ver!r})."
             )
@@ -382,8 +382,16 @@ def compute_me_digest(me_dir: Path) -> dict[str, Any]:
         return {"me_digest": hashlib.sha256(b"").hexdigest(), "file_count": 0, "files": []}
     md_files: list[tuple[str, Path]] = []
     for root, dirs, files in os.walk(me_dir):
-        dirs[:] = sorted(d for d in dirs if not d.startswith("."))
         root_p = Path(root)
+        kept_dirs: list[str] = []
+        for d in sorted(dirs):
+            if d.startswith("."):
+                continue
+            dpath = root_p / d
+            if os.path.islink(dpath):
+                raise PathBoundaryError(f"me_dir 내부 심볼릭 링크 디렉터리는 허용되지 않습니다: {dpath}")
+            kept_dirs.append(d)
+        dirs[:] = kept_dirs
         for fname in sorted(files):
             if fname.startswith(".") or not fname.lower().endswith(".md"):
                 continue

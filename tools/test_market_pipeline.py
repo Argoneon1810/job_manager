@@ -950,6 +950,9 @@ class TestMarketPipeline(unittest.TestCase):
         self.assertEqual(set(merged["missing_batches"]), {"tech_b01", "culture_b01"})
         conflict_ids = [x["company_id"] for x in merged["buckets"]["lens_conflict"]]
         self.assertIn("b00", conflict_ids)
+        self.assertEqual(len(merged["buckets"]["clean_pass"]), 0)
+        b01 = next(x for x in merged["buckets"]["lens_conflict"] if x["company_id"] == "b01")
+        self.assertEqual(b01["missing_lenses"], ["tech", "culture"])
 
     def test_24_what_if_clear_fact_absent_and_list_set_fact(self) -> None:
         data = {
@@ -1070,6 +1073,255 @@ class TestMarketPipeline(unittest.TestCase):
         # Windows 실행 여유치 1000ms 단언
         self.assertLess(filter_ms, 1000.0)
         self.assertLess(whatif_ms, 1000.0)
+
+    def test_28_candidate_modality_and_direction_max_and_profile_score_ban(self) -> None:
+        # 1) load_filter_profile 점수 키 차단
+        bad_prof = _base_profile()
+        bad_prof["fit_score"] = 99
+        pfile = self.dec_dir / "bad_score_profile.json"
+        pfile.parent.mkdir(parents=True, exist_ok=True)
+        pfile.write_text(json.dumps(bad_prof), encoding="utf-8")
+        with self.assertRaises(MarketError):
+            load_filter_profile(pfile)
+
+        # 2) candidate_conditions preferred/soft_required -> tradeoff_notes + candidate_to_posting max -> fail(above_max)
+        data = {
+            "schema_version": 1,
+            "companies": [
+                {"company_id": "m1", "canonical_name": "M1"},
+                {"company_id": "m2", "canonical_name": "M2"},
+            ],
+            "postings": [
+                {"posting_id": "pm1", "company_id": "m1", "title": "Dev", "collected_at": "2026-12-01", "deadline": "rolling", "attributes": {"locations": ["서울"], "domain_tags": ["핀테크"]}},
+                {"posting_id": "pm2", "company_id": "m2", "title": "Dev", "collected_at": "2026-12-01", "deadline": "rolling", "attributes": {"locations": ["서울"], "domain_tags": ["AI"]}},
+            ],
+            "snapshots": [
+                {"company_id": "m1", "axis": "axis1_official", "as_of": "2026-12-01", "status": "collected", "identity_match_count": 2, "matched_identifiers": ["biz_reg_no", "domain"], "sources": [{"url": "https://a.test/1"}]},
+                {"company_id": "m1", "axis": "axis2_metrics", "as_of": "2026-12-01", "status": "collected", "identity_match_count": 2, "matched_identifiers": ["biz_reg_no", "domain"], "metrics": {"headcount": 50, "turnover_rate_pct": 12.0, "tier": "L2"}, "sources": [{"url": "https://a.test"}]},
+                {"company_id": "m1", "axis": "axis3_reviews", "as_of": "2026-12-01", "status": "collected", "identity_match_count": 2, "matched_identifiers": ["biz_reg_no", "domain"], "sources": [{"url": "https://a.test/3"}]},
+                {"company_id": "m2", "axis": "axis2_metrics", "as_of": "2026-12-01", "status": "collected", "identity_match_count": 2, "matched_identifiers": ["biz_reg_no", "domain"], "metrics": {"headcount": 50, "turnover_rate_pct": 35.0, "tier": "L3"}, "sources": [{"url": "https://b.test"}]},
+            ],
+        }
+        ingest_data(self.market_dir, json.dumps(data), as_of="2026-12-07")
+        prof = _base_profile()
+        prof["custom_scales"] = {"t": ["L1", "L2", "L3"]}
+        prof["candidate_conditions"].extend([
+            {"id": "pref_dom", "label": "선호 도메인", "direction": "candidate_to_posting", "modality": "preferred", "key": "attr:domain_tags", "operator": "set_match", "params": {"mode": "any_in", "values": ["AI"]}, "certainty": "explicit"},
+            {"id": "max_turn", "label": "퇴사율 상한", "direction": "candidate_to_posting", "modality": "user_exclusion", "key": "metric:turnover_rate_pct", "operator": "numeric_range", "params": {"max": 20.0}, "certainty": "explicit"},
+            {"id": "max_tier", "label": "티어 상한", "direction": "candidate_to_posting", "modality": "user_exclusion", "key": "metric:tier", "operator": "ordered_scale", "params": {"scale_id": "t", "max": "L2"}, "certainty": "explicit"},
+        ])
+        res = run_filter(MarketStore.load(self.market_dir), prof, phase="post_research", as_of="2026-12-07")
+        # m1: preferred 도메인 미충족은 소거가 아니라 tradeoff_notes로 기록되며 passed 유지
+        self.assertEqual([x["posting_id"] for x in res["passed"]], ["pm1"])
+        self.assertTrue(any("선호 도메인" in n for n in res["passed"][0]["tradeoff_notes"]))
+        # m2: numeric_range/ordered_scale max 초과(candidate_to_posting) 모두 fail로 소거
+        self.assertEqual([x["posting_id"] for x in res["disqualified"]], ["pm2"])
+        reason_ids = {r["condition_id"] for r in res["disqualified"][0]["reasons"]}
+        self.assertEqual(reason_ids, {"max_turn", "max_tier"})
+
+    def test_29_what_if_expired_to_disqualified_not_unlocked(self) -> None:
+        data = {
+            "schema_version": 1,
+            "companies": [{"company_id": "e1", "canonical_name": "E1"}],
+            "postings": [
+                {
+                    "posting_id": "pe1",
+                    "company_id": "e1",
+                    "title": "Eng",
+                    "collected_at": "2026-12-01",
+                    "deadline": "rolling",
+                    "attributes": {"locations": ["서울"]},
+                    "conditions": [
+                        {"id": "opic", "label": "OPIc", "direction": "posting_to_candidate", "modality": "hard_required", "key": "lang:opic", "operator": "ordered_scale", "params": {"scale_id": "opic", "min": "IM2", "require_valid": True}, "certainty": "explicit"}
+                    ],
+                }
+            ],
+        }
+        ingest_data(self.market_dir, json.dumps(data), as_of="2026-12-07")
+        # 기존 lang:opic은 IM3이나 2026-01-01 만료 -> conditional(expired)
+        # 패치로 유효한 IL(기준 IM2 미만)으로 바꾸면 disqualified로 악화 -> newly_unlocked=0 이어야 함
+        res = simulate_what_if(
+            MarketStore.load(self.market_dir),
+            _base_profile(),
+            phase="pre_research",
+            as_of="2026-12-07",
+            set_facts=["lang:opic=IL|valid_until=2028-01-01"],
+        )
+        self.assertEqual(res["after_counts"]["disqualified"], 1)
+        self.assertEqual(res["newly_unlocked_count"], 0)
+
+    def test_30_entity_slug_collision_and_requirements_extracted_merge(self) -> None:
+        # 1) "A.B"와 "A/B"가 같은 슬러그 "a-b"로 충돌해도 덮어쓰지 않고 고유 ID 생성
+        r1 = ingest_data(
+            self.market_dir,
+            json.dumps({
+                "schema_version": 1,
+                "companies": [
+                    {"canonical_name": "A.B"},
+                    {"canonical_name": "A/B"},
+                ],
+            }),
+            as_of="2026-12-07",
+        )
+        self.assertEqual(r1["companies_added"], 2)
+        store = MarketStore.load(self.market_dir)
+        self.assertEqual(len(store.companies), 2)
+
+        # 2) CSV 첫 행에 requirements_text 있음 -> 두 번째 빈 CSV 행 병합해도 requirements_extracted=False 유지
+        csv1 = "company_name,title,requirements_text\nCsvCo,BE,Python 3년 이상\n"
+        csv2 = "company_name,title,deadline\nCsvCo,BE,2026-12-31\n"
+        ingest_data(self.market_dir, csv1, fmt="csv", as_of="2026-12-07")
+        ingest_data(self.market_dir, csv2, fmt="csv", as_of="2026-12-07")
+        store = MarketStore.load(self.market_dir)
+        p = next(x for x in store.postings if x["title"] == "BE")
+        self.assertFalse(p["requirements_extracted"])
+
+        # 3) JSON 병합으로 raw_requirements_text를 새 추가하며 requirements_extracted 생략 시 False로 전환
+        ingest_data(
+            self.market_dir,
+            json.dumps({
+                "schema_version": 1,
+                "companies": [{"company_id": "jco", "canonical_name": "JCo"}],
+                "postings": [{"company_id": "jco", "title": "FE", "collected_at": "2026-12-01", "deadline": "rolling"}],
+            }),
+            as_of="2026-12-07",
+        )
+        ingest_data(
+            self.market_dir,
+            json.dumps({
+                "schema_version": 1,
+                "postings": [{"company_id": "jco", "title": "FE", "collected_at": "2026-12-02", "deadline": "rolling", "raw_requirements_text": "React 필수"}],
+            }),
+            as_of="2026-12-07",
+        )
+        store = MarketStore.load(self.market_dir)
+        fe = next(x for x in store.postings if x["title"] == "FE")
+        self.assertFalse(fe["requirements_extracted"])
+
+        # 4) 공백 포함 URL은 red_flags 검증에서 차단
+        with self.assertRaises(MarketError):
+            ingest_data(
+                self.market_dir,
+                json.dumps({
+                    "schema_version": 1,
+                    "snapshots": [{
+                        "company_id": "jco",
+                        "axis": "axis1_official",
+                        "as_of": "2026-12-01",
+                        "status": "collected",
+                        "identity_match_count": 2,
+                        "matched_identifiers": ["biz_reg_no", "domain"],
+                        "red_flags": [{"category": "danger_signal", "reason": "체불"}],
+                        "sources": [{"url": "https://bad url.test"}],
+                    }],
+                }),
+                as_of="2026-12-07",
+            )
+
+    def test_31_any_of_skip_deferral_conditional_substatus_and_axis1_red_flag(self) -> None:
+        data = {
+            "schema_version": 1,
+            "companies": [{"company_id": "a1", "canonical_name": "A1"}],
+            "postings": [
+                {
+                    "posting_id": "pa1",
+                    "company_id": "a1",
+                    "title": "Hybrid",
+                    "collected_at": "2026-12-01",
+                    "deadline": "rolling",
+                    "attributes": {"locations": ["서울"]},
+                    "conditions": [
+                        {
+                            "id": "any_unk",
+                            "label": "대안 확인",
+                            "direction": "posting_to_candidate",
+                            "modality": "hard_required",
+                            "operator": "any_of",
+                            "certainty": "explicit",
+                            "children": [
+                                {"id": "c_fail", "label": "연차10", "direction": "posting_to_candidate", "modality": "hard_required", "key": "exp:years", "operator": "numeric_range", "params": {"min": 10}, "certainty": "explicit"},
+                                {"id": "c_unk", "label": "미확인자격", "direction": "posting_to_candidate", "modality": "hard_required", "key": "cert:미확인", "operator": "presence", "params": {}, "certainty": "explicit"},
+                            ],
+                        }
+                    ],
+                }
+            ],
+            "snapshots": [
+                {
+                    "company_id": "a1",
+                    "axis": "axis1_official",
+                    "as_of": "2026-12-01",
+                    "status": "collected",
+                    "identity_match_count": 2,
+                    "matched_identifiers": ["biz_reg_no", "domain"],
+                    "red_flags": [{"category": "danger_signal", "reason": "공시 임금 체불"}],
+                    "sources": [{"url": "https://dart.fss.or.kr/example"}],
+                }
+            ],
+        }
+        ingest_data(self.market_dir, json.dumps(data), as_of="2026-12-07")
+        prof = _base_profile()
+        # candidate_conditions에 any_of(attr fail + metric skip) -> pre_research에서 조기 소거 금지
+        prof["candidate_conditions"].append({
+            "id": "any_metric",
+            "label": "지역 또는 급여",
+            "direction": "candidate_to_posting",
+            "modality": "user_exclusion",
+            "operator": "any_of",
+            "certainty": "explicit",
+            "children": [
+                {"id": "loc_busan", "label": "부산", "direction": "candidate_to_posting", "modality": "user_exclusion", "key": "attr:locations", "operator": "set_match", "params": {"mode": "any_in", "values": ["부산"]}, "certainty": "explicit"},
+                {"id": "high_pay", "label": "연봉", "direction": "candidate_to_posting", "modality": "user_exclusion", "key": "metric:avg_salary", "operator": "numeric_range", "params": {"min": 8000}, "certainty": "explicit"},
+            ],
+        })
+        pre = run_filter(MarketStore.load(self.market_dir), prof, phase="pre_research", as_of="2026-12-07")
+        # any_metric는 보류(skip)되어 소거되지 않고, any_unk는 fail이 아닌 conditional(unknown)으로 보존
+        self.assertEqual(len(pre["disqualified"]), 0)
+        self.assertEqual(len(pre["conditional"]), 1)
+        self.assertEqual(pre["conditional"][0]["conditional_reasons"][0]["type"], "unknown")
+
+        # post_research에서는 axis1_official red_flags가 소거에 반영
+        post = run_filter(MarketStore.load(self.market_dir), _base_profile(), phase="post_research", as_of="2026-12-07")
+        self.assertEqual(len(post["disqualified"]), 1)
+        self.assertTrue(any(r["condition_id"] == "axis1_red_flag_0" for r in post["disqualified"][0]["reasons"]))
+
+    def test_32_merge_run_missing_lens_not_clean_pass_and_duplicate_cid_rejected(self) -> None:
+        companies = [{"company_id": f"d{i:02d}", "canonical_name": f"D{i}"} for i in range(5)]
+        ingest_data(self.market_dir, json.dumps({"schema_version": 1, "companies": companies}), as_of="2026-12-07")
+        store = MarketStore.load(self.market_dir)
+        run_dir = self.dec_dir / "runs" / "mr_dup"
+        plan_batches(run_dir, store, [f"d{i:02d}" for i in range(5)], as_of="2026-12-07")
+        # 중복 company_id 거부
+        dup_payload = {"items": [{"company_id": "d00", "signal": "clear"}, {"company_id": "d00", "signal": "caution"}]}
+        with self.assertRaises(MarketError):
+            save_map_response(run_dir, store, lens="business", batch_index=1, raw_text=json.dumps(dup_payload), as_of="2026-12-07")
+
+    def test_33_bool_schema_version_non_dict_filter_output_and_me_symlink_dir(self) -> None:
+        from unittest.mock import patch
+        from market_tools import compute_me_digest
+
+        # 1) schema_version: true / batch_index: true 차단
+        with self.assertRaises(MarketError):
+            ingest_data(self.market_dir, json.dumps({"schema_version": True, "companies": []}), as_of="2026-12-07")
+        store = MarketStore.load(self.market_dir)
+        run_dir = self.dec_dir / "runs" / "bool_check"
+        with self.assertRaises(MarketError):
+            save_map_response(run_dir, store, lens="tech", batch_index=1, raw_text=json.dumps({"schema_version": True, "items": []}))
+        with self.assertRaises(MarketError):
+            save_map_response(run_dir, store, lens="tech", batch_index=1, raw_text=json.dumps({"batch_index": True, "items": []}))
+
+        # 2) --filter-output에 JSON 배열 입력 시 EXIT_ERROR (1)로 안전 종료
+        bad_fo = self.proj / "bad_fo.json"
+        bad_fo.write_text("[1, 2, 3]", encoding="utf-8")
+        r = self._run_cli("merge-run", "--project", str(self.proj), "--run-dir", "career/tailored/decisions/runs/x", "--filter-output", str(bad_fo))
+        self.assertEqual(r.returncode, EXIT_ERROR)
+
+        # 3) compute_me_digest 내부 심볼릭 링크 디렉터리 차단
+        sub = self.proj / "career" / "me" / "sub"
+        sub.mkdir(parents=True, exist_ok=True)
+        with patch("os.path.islink", side_effect=lambda p: Path(p) == sub):
+            with self.assertRaises(PathBoundaryError):
+                compute_me_digest(self.proj / "career" / "me")
 
 
 if __name__ == "__main__":

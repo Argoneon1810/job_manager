@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import csv
+import hashlib
 import io
 import json
 from pathlib import Path
@@ -30,7 +31,7 @@ from .contracts import (
     validate_condition_node,
 )
 
-_URL_RE = re.compile(r"^https?://\S+", re.IGNORECASE)
+_URL_RE = re.compile(r"^https?://\S+$", re.IGNORECASE)
 
 
 def _dedupe_str_list(items: list[str]) -> list[str]:
@@ -283,6 +284,16 @@ class MarketStore:
 
         cid = raw_cid or generate_company_id(canonical_name)
         validate_company_id(cid)
+        if cid in self.companies:
+            digest = hashlib.sha256(normalize_company_name(canonical_name).encode("utf-8")).hexdigest()[:8]
+            base_slug = cid[:55].rstrip("_-") or "co"
+            candidate = f"{base_slug}-{digest}"
+            seq = 2
+            while candidate in self.companies:
+                candidate = f"{base_slug[:50]}-{digest}-{seq}"
+                seq += 1
+            cid = candidate
+            validate_company_id(cid)
         entry: dict[str, Any] = {
             "company_id": cid,
             "canonical_name": canonical_name,
@@ -385,10 +396,17 @@ class MarketStore:
                 existing["notes_text"] = str(rec["notes_text"]).strip()
             if raw_req_text is not None:
                 existing["raw_requirements_text"] = raw_req_text
-            if isinstance(rec.get("requirements_extracted"), bool):
-                existing["requirements_extracted"] = rec["requirements_extracted"]
-            elif existing.get("raw_requirements_text") and conditions and not raw_req_text:
-                existing["requirements_extracted"] = True
+                if isinstance(rec.get("requirements_extracted"), bool):
+                    existing["requirements_extracted"] = rec["requirements_extracted"]
+                elif conditions:
+                    existing["requirements_extracted"] = True
+                else:
+                    existing["requirements_extracted"] = False
+            else:
+                if isinstance(rec.get("requirements_extracted"), bool):
+                    existing["requirements_extracted"] = rec["requirements_extracted"]
+                elif existing.get("raw_requirements_text") and conditions:
+                    existing["requirements_extracted"] = True
             if rec.get("source_ref"):
                 existing["source_ref"] = rec["source_ref"]
             return str(existing["posting_id"]), False
@@ -527,9 +545,10 @@ def parse_ingest_json_text(raw_text: str) -> dict[str, Any]:
         raise MarketError(f"ingest JSON 구문이 손상되었습니다: {exc}") from exc
     if not isinstance(obj, dict):
         raise MarketError("ingest JSON 최상위는 객체(dict)여야 합니다.")
-    if obj.get("schema_version") != SCHEMA_VERSION:
+    ver = obj.get("schema_version")
+    if isinstance(ver, bool) or ver != SCHEMA_VERSION:
         raise MarketError(
-            f"ingest JSON의 schema_version은 {SCHEMA_VERSION}이어야 합니다(실제: {obj.get('schema_version')!r})."
+            f"ingest JSON의 schema_version은 {SCHEMA_VERSION}이어야 합니다(실제: {ver!r})."
         )
     if not any(k in obj for k in ("companies", "postings", "snapshots")):
         raise MarketError("ingest JSON에는 companies, postings, snapshots 중 하나 이상이 필요합니다.")
@@ -594,20 +613,20 @@ def parse_ingest_csv_text(raw_text: str, as_of: str) -> dict[str, Any]:
         if domain_tags:
             attributes["domain_tags"] = domain_tags
 
-        postings.append(
-            {
-                "company_name": cname,
-                "title": title,
-                "source_url": norm_row.get("source_url", ""),
-                "source_portal": norm_row.get("source_portal", ""),
-                "collected_at": norm_row.get("collected_at") or as_of,
-                "deadline": norm_row.get("deadline") or "unknown",
-                "attributes": attributes,
-                "conditions": conditions,
-                "raw_requirements_text": req_text or None,
-                "requirements_extracted": not bool(req_text),
-            }
-        )
+        posting_rec: dict[str, Any] = {
+            "company_name": cname,
+            "title": title,
+            "source_url": norm_row.get("source_url", ""),
+            "source_portal": norm_row.get("source_portal", ""),
+            "collected_at": norm_row.get("collected_at") or as_of,
+            "deadline": norm_row.get("deadline") or "unknown",
+            "attributes": attributes,
+            "conditions": conditions,
+            "raw_requirements_text": req_text or None,
+        }
+        if req_text:
+            posting_rec["requirements_extracted"] = False
+        postings.append(posting_rec)
     return {"schema_version": SCHEMA_VERSION, "companies": companies, "postings": postings}
 
 

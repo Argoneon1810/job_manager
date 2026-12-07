@@ -12,6 +12,7 @@ from .contracts import (
     VALID_AXES,
     MarketError,
     PathBoundaryError,
+    check_forbidden_score_keys,
     compute_me_digest,
     load_json_checked,
     load_key_aliases_preset,
@@ -27,6 +28,9 @@ from .entity_store import MarketStore, select_latest_snapshots
 
 def load_filter_profile(profile_path: Path) -> dict[str, Any]:
     obj = load_json_checked(profile_path, expected_version=SCHEMA_VERSION, label="filter-profile.json")
+    forbidden = check_forbidden_score_keys(obj)
+    if forbidden:
+        raise MarketError(f"filter-profile.json에 금지된 점수·서열 키가 포함되어 있습니다: {', '.join(forbidden)}")
     facts = obj.get("facts")
     if not isinstance(facts, dict):
         raise MarketError("filter-profile.json에 'facts' 객체가 필요합니다.")
@@ -227,14 +231,27 @@ def _eval_leaf(
         min_v = params.get("min")
         max_v = params.get("max")
         if min_v is not None and num < float(min_v):
+            detail = (
+                f"내 기준({label} 최소 {min_v}) vs 공고·기업 값({num:g})"
+                if direction == "candidate_to_posting"
+                else f"공고 기준({label} 최소 {min_v}) vs 내 기록({num:g})"
+            )
             return {
                 "status": "fail",
                 "substatus": "below_min",
                 "id": nid,
                 "label": label,
-                "detail": f"공고 기준({label} 최소 {min_v}) vs 내 기록({num:g})",
+                "detail": detail,
             }
         if max_v is not None and num > float(max_v):
+            if direction == "candidate_to_posting":
+                return {
+                    "status": "fail",
+                    "substatus": "above_max",
+                    "id": nid,
+                    "label": label,
+                    "detail": f"내 기준({label} 상한 {max_v}) vs 공고·기업 값({num:g})",
+                }
             return {
                 "status": "conditional",
                 "substatus": "overqualified_check",
@@ -261,18 +278,31 @@ def _eval_leaf(
             if mk not in idx_map:
                 raise MarketError(f"서열표({scale_id})에 없는 min 값입니다: {min_s!r}")
             if act_i < idx_map[mk]:
+                detail = (
+                    f"내 기준({label} {min_s} 이상) vs 공고·기업 값({actual_val})"
+                    if direction == "candidate_to_posting"
+                    else f"공고 기준({label} {min_s} 이상) vs 내 기록({actual_val})"
+                )
                 return {
                     "status": "fail",
                     "substatus": "below_min",
                     "id": nid,
                     "label": label,
-                    "detail": f"공고 기준({label} {min_s} 이상) vs 내 기록({actual_val})",
+                    "detail": detail,
                 }
         if max_s is not None:
             xk = str(max_s).strip().lower()
             if xk not in idx_map:
                 raise MarketError(f"서열표({scale_id})에 없는 max 값입니다: {max_s!r}")
             if act_i > idx_map[xk]:
+                if direction == "candidate_to_posting":
+                    return {
+                        "status": "fail",
+                        "substatus": "above_max",
+                        "id": nid,
+                        "label": label,
+                        "detail": f"내 기준({label} {max_s} 이하) vs 공고·기업 값({actual_val})",
+                    }
                 return {
                     "status": "conditional",
                     "substatus": "overqualified_check",
@@ -332,6 +362,7 @@ def evaluate_condition(
             for child in node["children"]
         ]
         active = [r for r in results if r["status"] != "skip"]
+        has_skip = len(active) < len(results)
         if not active:
             return {"status": "skip", "substatus": "pre_research", "id": nid, "label": label, "detail": "0a단계 미적용", "child_substatuses": []}
 
@@ -341,21 +372,37 @@ def evaluate_condition(
             if "pass" in statuses:
                 st = "pass"
             elif all(s == "fail" for s in statuses):
+                if has_skip:
+                    return {
+                        "status": "skip",
+                        "substatus": "pre_research",
+                        "id": nid,
+                        "label": label,
+                        "detail": f"{label}: 0b단계 미평가 대안 조건 존재로 보류",
+                        "child_substatuses": ["pre_research"],
+                    }
                 st = "fail"
             else:
                 st = "conditional"
         else:
-            if all(s == "pass" for s in statuses):
-                st = "pass"
-            elif "fail" in statuses:
+            if "fail" in statuses:
                 st = "fail"
+            elif all(s == "pass" for s in statuses):
+                st = "pass"
             else:
                 st = "conditional"
 
         details = "; ".join(r["detail"] for r in active if r["status"] != "pass") or f"{label}: 통과"
-        sub = "expired" if ("expired" in substatuses and st == "conditional") else (
-            next((s for s in substatuses if s not in ("ok", "skip", "")), "ok")
-        )
+        if st == "conditional":
+            cond_subs = [r.get("substatus", "") for r in active if r["status"] == "conditional"]
+            sub = "expired" if "expired" in cond_subs else (
+                next((s for s in cond_subs if s not in ("ok", "skip", "")), "unknown")
+            )
+        elif st == "fail":
+            fail_subs = [r.get("substatus", "") for r in active if r["status"] == "fail"]
+            sub = next((s for s in fail_subs if s not in ("ok", "skip", "")), "mismatch")
+        else:
+            sub = "ok"
         return {"status": st, "substatus": sub, "id": nid, "label": label, "detail": details, "child_substatuses": substatuses}
 
     res = _eval_leaf(
@@ -523,41 +570,48 @@ def run_filter(
             )
             if res["status"] == "skip":
                 continue
+            mod = cnode["modality"]
             if res["status"] == "fail":
-                disq_reasons.append(
-                    {
-                        "category": "user_exclusion",
-                        "condition_id": res["id"],
-                        "reason": res["detail"],
-                        "source": "filter-profile.json",
-                    }
-                )
+                if mod in ("hard_required", "user_exclusion", "core_stack_group"):
+                    disq_reasons.append(
+                        {
+                            "category": "core_stack_zero_match" if mod == "core_stack_group" else "user_exclusion",
+                            "condition_id": res["id"],
+                            "reason": res["detail"],
+                            "source": "filter-profile.json",
+                        }
+                    )
+                else:
+                    tradeoff_notes.append(f"[{mod}] {res['detail']}")
             elif res["status"] == "conditional":
-                cond_reasons.append(
-                    {
-                        "type": res["substatus"],
-                        "condition_id": res["id"],
-                        "detail": res["detail"],
-                    }
-                )
+                if mod in ("hard_required", "user_exclusion", "core_stack_group"):
+                    cond_reasons.append(
+                        {
+                            "type": res["substatus"],
+                            "condition_id": res["id"],
+                            "detail": res["detail"],
+                        }
+                    )
 
         missing_axes: list[str] = []
         if phase == "post_research":
-            if (
-                latest_axis2 is not None
-                and latest_axis2.get("status") == "collected"
-                and int(latest_axis2.get("identity_match_count", 0)) >= 2
-            ):
-                for idx_rf, rf in enumerate(latest_axis2.get("red_flags") or []):
-                    src_url = (latest_axis2.get("sources") or [{}])[0].get("url", "snapshots.json")
-                    disq_reasons.append(
-                        {
-                            "category": rf["category"],
-                            "condition_id": f"axis2_red_flag_{idx_rf}",
-                            "reason": rf["reason"],
-                            "source": f"{src_url} ({latest_axis2['as_of']})",
-                        }
-                    )
+            for ax_name, rf_prefix in (("axis1_official", "axis1_red_flag"), ("axis2_metrics", "axis2_red_flag")):
+                ax_snap = latest_snaps.get(ax_name)
+                if (
+                    ax_snap is not None
+                    and ax_snap.get("status") == "collected"
+                    and int(ax_snap.get("identity_match_count", 0)) >= 2
+                ):
+                    for idx_rf, rf in enumerate(ax_snap.get("red_flags") or []):
+                        src_url = (ax_snap.get("sources") or [{}])[0].get("url", "snapshots.json")
+                        disq_reasons.append(
+                            {
+                                "category": rf["category"],
+                                "condition_id": f"{rf_prefix}_{idx_rf}",
+                                "reason": rf["reason"],
+                                "source": f"{src_url} ({ax_snap['as_of']})",
+                            }
+                        )
             for ax in VALID_AXES:
                 sn = latest_snaps.get(ax)
                 if sn is None or sn.get("status") != "collected":
@@ -859,7 +913,7 @@ def simulate_what_if(
                 if c.get("type") == "expired"
             } if a_bucket == "conditional" else set()
             cleared = [c for c in b_expired if c.get("condition_id") not in a_expired_ids]
-            if a_bucket == "passed" or cleared:
+            if a_bucket == "passed" or (a_bucket == "conditional" and cleared):
                 newly_unlocked.append(
                     {
                         "posting_id": pid,
