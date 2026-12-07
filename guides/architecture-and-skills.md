@@ -61,13 +61,13 @@ flowchart TD
 | 구분 | 스킬 | 담당 역할 | 기록 폴더 |
 |---|---|---|---|
 | ① 쌓기 | `career-record-keeper` | 자료 적재, 단기 마감 부분 출발 시 장기 회수 후보 분리 기록, `작성 티어`·구판 기준선 관리, 사실 점검, 위키 무결성 점검(`check_records.py`) | `career/{raw,sources,me,things}/` |
-| ② 이해하기 | `interpret-career-record` | ①→② 위키 준비도 진단·주제별 선행 배치 점검, 사람 설명(information) 작성·확인, 경험 발굴·미설명 실전 작업물 언어화 면담, 미뤄 둔 항목 브리핑 | `career/synthesis/` |
+| ② 이해하기 | `interpret-career-record` | ①→② 위키 준비도 진단·주제별 선행 배치 점검, 초안 전 이해 되짚기·과압축 방지 분리, 사람 설명(information) 작성·2갈래 무맥락 검증(`claim-tracer` + 선택 `reader-check`), 경험 발굴·미설명 실전 작업물 언어화 면담, 미뤄 둔 항목 브리핑 | `career/synthesis/` |
 | ③ 지원 글 | `tailor-application` | 공고별 매칭, comprehension, `materials.md` 작성, 4렌즈 분리 리뷰(A 사실→B 외부 독자→C 양식·노하우→D 문체), 선택 `submitted.md` 보관 | `career/tailored/<지원할 곳>/` |
 | ④ 면접 준비 | `prepare-interview` | 실제 제출본(`originals/`·`submitted.md` 우선순위)·배경 기반 예상 질문, 답변 재료, 모의 연습, 역질문 | `career/tailored/<지원할 곳>/` |
 | ⑤ 고르고 정하기 | `weigh-career-options` | 3축 외부 기업 조사(자사 기재 단독·부분 충족 경고), 선택 보조(투명 1차 소거·우선 검토 풀/트레이드오프 병치), 제안 비교·처우 협상·진로 탐색·회고 | `career/tailored/decisions/` |
 | ⑥ 노하우 팩 | `build-knowhow-pack` | 비공개·출처불명 자료를 개인 노하우 팩(`write.md`·`check.md`)으로 가공 | `career/knowhow/` |
 | 자립 사본 | `commit-changes` | 커밋 메시지 형식·SemVer 점검(`check_commit_msg.py`) | — |
-| 자립 사본 | `career-fresh-review` | ②·③의 1회차 무맥락 검증(말마디 대조 `claim-tracer.md` · 렌즈 B 외부 독자 `external-reader.md`) 규약 | — |
+| 자립 사본 | `career-fresh-review` | ②·③의 1회차 무맥락 검증(말마디 대조 `claim-tracer.md` · 사람 설명 독자 오독 `reader-check.md` · 렌즈 B 외부 독자 `external-reader.md`) 규약 | — |
 | 자립 사본 | `llm-wiki-maintainer` | Karpathy "LLM Wiki" 패턴의 일반 운영 절차(원문 링크 분리) | — |
 
 - **두 벌 동기화 및 지원 범위**: Claude Code(`.claude/skills/`)와 개방형 규약 경로(`.agents/skills/`)에 동일한 사본을 유지합니다. 스킬을 고칠 때는 `.claude/skills/`를 기준으로 수정한 뒤 `.agents/skills/`와 일치시킵니다. 헌법·스킬 파일 규약 자체는 개방형이지만, 이 하네스의 세션 시작 개인정보 보호·자가 보호 훅은 하네스별 훅 이벤트·페이로드·1턴 차단 방식에 강하게 의존하므로 **현재 지원 범위는 Claude Code와 Google Antigravity 2종**입니다. 다른 에이전틱 코딩 하네스에서 사용하려면 해당 하네스의 네이티브 훅에 이 저장소의 3종 이벤트(`session-start`·`prompt`·`pre-tool`)와 어댑터(`tools/guards/adapters.py`)를 정확히 매핑하는 준비가 필요하며, 매핑을 확인하신 분의 이슈·PR 기여를 환영합니다.
