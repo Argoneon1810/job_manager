@@ -2,9 +2,9 @@
 
 작성자 세션이 자기 결과물을 스스로 검토하면 자기 가설과 들인 비용, 놓친 곳을 그대로 물려받는다. 그래서 대화 이력이 없는 새 리뷰어("금붕어")에게 결과물과 꼭 필요한 맥락만 넘겨 검토하게 한다. 이 문서는 그 일을 하는 모든 스킬이 함께 따르는 규칙이다.
 
-- 출처: Google `elephant-goldfish-model`(Apache 2.0)의 리뷰 프로토콜(`egm-review`, `egm-review-loop`, `egm-resolve`, `agents/synthesizer.md`, `docs/harnesses.md`, `docs/claude.md`)을 이 하네스의 1회차 무맥락 검증(말마디 대조 및 지원 문안 외부 독자 점검)에 맞게 한국어로 각색했다. `../NOTICE.md` 참고.
-- 쓰는 스킬: `interpret-career-record`(§9 말마디 대조, `resources/claim-tracer.md`), `tailor-application`(§10 3번 제3자 검증 — 렌즈 A `claim-tracer.md`, 렌즈 B `resources/external-reader.md`).
-- 부르는 스킬이 정하는 것: 대상, 리뷰어 역할 정의와 판정 기준(`claim-tracer.md`, `external-reader.md` 등), 리뷰어 등급, 회차 상한(리뷰어당 1회). 이 문서는 정하지 않는다.
+- 출처: Google `elephant-goldfish-model`(Apache 2.0)의 리뷰 프로토콜(`egm-review`, `egm-review-loop`, `egm-resolve`, `agents/synthesizer.md`, `docs/harnesses.md`, `docs/claude.md`)을 이 하네스의 1회차 무맥락 검증(말마디 대조 · 사람 설명 독자 오독 점검 · 지원 문안 외부 독자 점검 · 대규모 후보 비교 레드팀)에 맞게 한국어로 각색했다. `../NOTICE.md` 참고.
+- 쓰는 스킬: `interpret-career-record`(§9 말마디 대조 `resources/claim-tracer.md`, 선택 독자 오독 점검 `resources/reader-check.md`), `tailor-application`(§10 3번 제3자 검증 — 렌즈 A `claim-tracer.md`, 렌즈 B `resources/external-reader.md`), `weigh-career-options`(§7.1 대규모 후보 비교 무맥락 레드팀 `resources/market-redteam.md`).
+- 부르는 스킬이 정하는 것: 대상, 리뷰어 역할 정의와 판정 기준(`claim-tracer.md`, `reader-check.md`, `external-reader.md`, `market-redteam.md` 등), 리뷰어 등급, 회차 상한(리뷰어당 1회). 이 문서는 정하지 않는다.
 
 ## 목차
 
@@ -27,7 +27,7 @@
 |---|---|
 | 코끼리 | 결과물을 만든 세션. 대화 이력과 결정의 이유를 다 안다. 지적을 처리(해소)하는 것도 코끼리다 |
 | 금붕어 | 대화 이력 없이 새로 띄운 리뷰어. 넘겨받은 파일만 안다 |
-| 페르소나 | 금붕어가 "누구로서" 보는가. 부르는 스킬이 지정한 역할 파일(예: `claim-tracer.md`, `external-reader.md`) |
+| 페르소나 | 금붕어가 "누구로서" 보는가. 부르는 스킬이 지정한 역할 파일(예: `claim-tracer.md`, `reader-check.md`, `external-reader.md`, `market-redteam.md`) |
 | 기준 | 금붕어가 "무엇에 비추어" 보는가. 부르는 스킬이 지정한 판정 기준 |
 | 중간 취합자 | 금붕어 여럿을 띄우고 결과를 모아 보고서 파일을 쓴 뒤, 코끼리에게는 짧은 요약만 돌려주는 단계 |
 | 회차 | 금붕어를 띄워 결과를 받는 한 바퀴(리뷰어당 상한 1회) |
@@ -126,11 +126,11 @@ URL을 열지 못하는 리뷰어가 있다. 맥락으로 넘길 웹 페이지�
 
 ## 7. 해소 (1회차 무맥락 검증 미적용 — 기준 파일별 호출 세션 안내 참조)
 
-다회차 해소 절차는 이 하네스의 1회차 무맥락 검증에 적용하지 않는다. 결과 반영은 말마디 대조의 경우 `interpret-career-record/resources/claim-tracer.md`의 호출 세션 안내 5번을, 지원 문안 렌즈 B 외부 독자 점검의 경우 `tailor-application/resources/external-reader.md`의 호출 세션 안내(수정 후 렌즈 A·C·D 및 하단 근거 표 재대조 포함)를 따른다.
+다회차 해소 절차는 이 하네스의 1회차 무맥락 검증에 적용하지 않는다. 결과 반영은 말마디 대조의 경우 `interpret-career-record/resources/claim-tracer.md`의 호출 세션 안내 5번을, 사람 설명 독자 오독 점검의 경우 `interpret-career-record/resources/reader-check.md`의 호출 세션 안내 4번을, 지원 문안 렌즈 B 외부 독자 점검의 경우 `tailor-application/resources/external-reader.md`의 호출 세션 안내(수정 후 렌즈 A·C·D 및 하단 근거 표 재대조 포함)를, 대규모 후보 비교 무맥락 레드팀의 경우 `weigh-career-options/resources/market-redteam.md`의 호출 세션 안내 5번을 따른다.
 
 ## 8. 수렴 (1회차 무맥락 검증 미적용 — 리뷰어당 회차 상한 1회)
 
-이 하네스의 무맥락 검증(말마디 대조 · 렌즈 B 외부 독자 점검) 회차 상한은 각 리뷰어당 1회이며, 다회차 수렴 판정은 사용하지 않는다.
+이 하네스의 무맥락 검증(말마디 대조 · 사람 설명 독자 오독 점검 · 렌즈 B 외부 독자 점검 · 대규모 후보 비교 레드팀) 회차 상한은 각 리뷰어당 1회이며, 다회차 수렴 판정은 사용하지 않는다.
 
 ## 9. 비용
 

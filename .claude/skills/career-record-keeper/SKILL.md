@@ -39,6 +39,7 @@ description: "사용자의 커리어 위키(career/)에 자료를 쌓고 점검�
 | 외부 웹 검색 규약 (프로젝트 헌법 `### 4.1`, 선택 연계 `collect-sources`) | 사실 점검이나 기업 조사로 외부 웹을 검색할 때 개인정보 배제·검색어 사전 승인·공개 페이지 한정·출처 기록을 지킨다(§9) | 전역 스킬 `collect-sources`가 있으면 우선 호출하고, 없어도 프로젝트 헌법 `### 4.1`과 §9 자립 규약만으로 안전하게 수행한다 |
 | 프로젝트 스킬 `interpret-career-record` | information 작성과 경험 발굴 면담을 담당한다 | 없으면 해당 작업을 수행하지 않고 스킬 부재를 알린다 |
 | 공용 포맷 해독 툴 (`tools/extract_source.py`) | 커리어 도메인 무관 특수 포맷(`.hwpx`·`.docx`·`.pptx`·`.zip`·`.mht`/`.mhtml` 내장, `.hwp`·`.psd`·`.doc` 선택 CLI)의 진단·임시 추출·정리 | `Python 3` 표준 라이브러리만으로 동작한다(`doctor`/`inspect`/`extract`/`cleanup`, §3·§12) |
+| 공용 시장 파이프라인 CLI (`tools/market_pipeline.py`) | 대규모 스캐닝(`career/market/`) 후보를 정식 위키로 승격 적재한 뒤 `companies.json`의 `wiki_ref`를 연결(`link-wiki`)한다 | `Python 3` 표준 라이브러리 전용. `.bundle.txt` 승격 적재 완료 후 §3·§8 절차대로 호출한다 |
 | 선택 외부 도구 (`rhwp`/`auto-hwp`/`rhwp-python`, `photocraft-cli`, `wordcraft-cli`/`soffice`) | `.hwp`, `.psd`, 구형 `.doc`의 텍스트·메타·미리보기·PDF 변환 | 미설치 시에도 기본 포맷은 `Python 3`로 동작하며, 해당 포맷만 종료 코드 `3`으로 우아하게 강등된다(무승인 설치 금지; `못 읽은 것` 기록 후 안내 또는 §12의 명시적 승인 후 설치·재추출) |
 
 ## 3. 명령 모음
@@ -77,6 +78,14 @@ diff -r .claude/skills/career-record-keeper .agents/skills/career-record-keeper 
 python -X utf8 tools/extract_source.py extract "originals/<파일>" --mode auto --json
 python -X utf8 tools/extract_source.py extract "originals/<아카이브>.zip" --entry "<vpath>" --ext .md,.txt,.pdf --json
 python -X utf8 tools/extract_source.py cleanup "<temp_dir>"   # 3중 검증(접두사·마커·저장소 외부) 통과 폴더만 삭제
+```
+
+### 대규모 시장 위키 연결 명령
+
+`career/market/promotions/{company_id}.bundle.txt` 승격 초안을 정식 위키(`career/things/{회사}.md`)에 적재한 뒤 `companies.json`의 `wiki_ref`를 갱신하는 명령이다(§8).
+
+```sh
+python -X utf8 tools/market_pipeline.py link-wiki --market-dir career/market --company-id "<company_id>" --wiki-ref "career/things/<회사>.md" --check-exists --json
 ```
 
 ## 4. 차례
@@ -172,6 +181,7 @@ data·information·comprehension의 정의는 프로젝트 헌법 §2에 있다.
 - 2·3축 수집 시 자사 기재 식별자(법인명·대표자·소재지·공식 도메인·사업자등록번호 등) 중 2개 이상 일치를 확인하고, 2개 미만으로 동일 법인 여부가 미확정이면 `동명이사 확인 필요(소거 근거 사용 금지)`로 격리 표기한다.
 - 공개 검색을 시도했으나 자료가 없거나 로그인·페이월·오프라인으로 막힌 축은 해당 소제목 아래 `- 조사 상태: 공개 자료 없음 (YYYY-MM-DD, 검색어·범위)` 또는 `- 조사 상태: 차단됨 (YYYY-MM-DD, 사유, 보류 URL)`을 남겨 반복 재검색을 막는다.
 - `weigh-career-options`에서 승인된 3축 외부 조사를 넘겨받아 적재할 때는 웹 페이지마다 `raw/`·`sources/P` 출처를 남기되, **회사 1곳의 3축 조사 묶음(또는 승인된 조사 배치)을 1회 적재·1커밋**(`check_records.py` 1회 실행, 중간 개별 완료 보고 생략 후 배치 종료 시 일괄 보고)으로 처리한다.
+- **대규모 채용시장 미승격 스캐닝(`career/market/`) 및 `.bundle.txt` 정식 승격 적재 절차**: `career/market/`은 대규모 비교용 외부 사실 미승격 사이드카이며 정식 위키(`career/things/`) 정본을 대체하지 않는다. `weigh-career-options`가 `export-promotion-bundle`로 `career/market/promotions/{company_id}.bundle.txt` 초안 번들을 내보내면 이 스킬이 다음 순서로 정식 승격 적재한다: ① `.bundle.txt` 1건을 스냅샷 요약 출처로 `career/raw/`에 최초 1회 전사하고 대장 `P-번호` 1건을 생성한다(원문 웹페이지가 아닌 스냅샷 요약 출처임을 명시하고 포함 URL 목록을 기록), ② `career/things/{회사}.md`에 4소제목 `W-번호` 항목을 신규 생성한다(이미 문서가 있는 재승격 건은 기존 `W`를 덮어쓰지 않고 최신 `as_of` 기준 신규 `W` 항목을 추가·병합한다), ③ `python -X utf8 tools/market_pipeline.py link-wiki --market-dir career/market --company-id {id} --wiki-ref career/things/{회사}.md --check-exists`로 `companies.json`의 `wiki_ref`를 갱신하고, 처리 완료된 `.bundle.txt`를 삭제한 뒤 1커밋으로 마무리한다.
 
 **작업 기록(저장소·산출물) 읽는 법.** 사용자가 건넨 저장소만 읽는다. 도입부뿐 아니라 끝부분까지 읽는다(결과·오류·검증 기록은 대개 끝에 있다). 작업 단위별로 묶어 적고, 수치마다 확인한 출처를 적는다. 커밋 횟수나 특정 단어 빈도만으로 역량을 단정하지 않는다. 기록에 드러나지 않는 정보(참여 인원, 본인 담당 범위)는 `questions.md`에 쌓는다.
 
@@ -255,7 +265,7 @@ information을 작성하고 확인받는 일은 스킬 `interpret-career-record`
 ② 이해하기, ③ 지원 글 쓰기, ④ 면접·상담 준비, ⑤ 고르고 정하기는 이 스킬과 별개다. 해당 스킬의 존재 여부와 무관하게 다음 계약만 유지한다.
 
 - **제공하는 범위(읽기 전용):** ②에게는 `me/`·`things/` 전체와 점검 상태. ③④에게는 상태가 `맞음` 또는 `고침`인 information과 그 근거, 그리고 `things/`의 배경 자료. ⑤에게는 사용자의 `바람` 기재와 후보 대상 문서. `초안`, `아님`, `다시 볼 것` 상태의 information은 제공하지 않는다.
-- **받지 않는 범위:** comprehension과 지원서를 상위 계층에 쓰지 않는다. 이 스킬은 `tailored/` 폴더에 파일을 작성하지 않는다.
+- **받지 않는 범위:** comprehension과 지원서를 상위 계층에 쓰지 않는다. 이 스킬은 `tailored/` 폴더에 파일을 작성하지 않는다. 단, ⑤(`weigh-career-options`)가 대규모 스캐닝(`career/market/`)의 관심·지원 후보에 대해 내보낸 `career/market/promotions/{company_id}.bundle.txt` 승격 초안은 §8 절차대로 정식 위키(`career/raw/` → `sources/P` → `things/`)에 적재하고 `link-wiki`로 연결한다(`tailored/` 비쓰기 불변식은 그대로 유지한다).
 - **재유입 경로 및 실제 제출 시 단일 책임·라우팅 경계:** 사용자가 "실제로 제출했다"고 밝히며 지원 사실·문안·파일을 건네면 제출 사실과 전형 결과는 `있었던 일`, 제출 본문 표현은 `서술`로 분리하되, 전달 형태에 따라 `tailor-application`과 책임을 나눈다(`career-record-keeper`는 `tailored/` 파일을 직접 만들거나 수정하지 않는다).
   - **경로 1 (포털 텍스트·제출 문안만 대화로 공유하며 제출 완료 보고):** `career-record-keeper`는 제출 사실·전형 결과(`있었던 일`)만 대화 발언 1건(`raw/` → `sources/P`, `자리: 대화 (날짜)`, `원문: raw/...`, `작성 티어: 본인 단독 작성`)으로 기록해 `P-번호`를 부여한다. 제출 문안 본문 전체는 `raw/`에 이중 복제하지 않으며, 해당 지원 건 면접 전용 스냅샷(`career/tailored/{지원할 곳}/submitted.md`) 생성·갱신은 `tailor-application`이 맡는다.
   - **경로 2 (실제 제출 파일 — PDF·포털 캡처·접수증 — 을 건넨 경우):** `career-record-keeper`가 파일을 `originals/` → `sources/P`로 등록(제출 문안 파일은 실제 작성 경위에 맞는 `작성 티어`, 단순 접수증·결과 통지서는 `해당 없음`)하고 제출 사건을 `me/`에 기록한다. 기존 `submitted.md`가 있거나 면접용 텍스트 스냅샷을 함께 원하면 `tailor-application`이 `submitted.md`의 `제출 문안 원본`·`연계 자료`를 갱신한다.

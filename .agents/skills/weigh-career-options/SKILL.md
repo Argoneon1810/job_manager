@@ -17,7 +17,7 @@ description: "고르고 정하는 일을 돕는다: 어디에 지원할지, 어�
    - **금지 (결정 대행)**: 단일 정답 지정("지원하세요", "여기가 1순위입니다"), 임의 가중치 점수·퍼센트·별점, 근거 없는 일렬 서열화, 최종 선택·지원·응답 대행.
    - **허용·권장 (선택 보조)**: ① 확인된 객관 근거(§6의 5가지 사유 한정)에 따른 **투명한 1차 소거**(후보별 구체 사유·출처 `W` 명시, 사용자가 원하면 언제든 복구 가능), ② 남은 후보를 **1차 우선 검토 풀**과 **조건부 경계선 그룹**(필수·비필수 `바람` 미지정 시 단일 비교 풀)으로 압축 구조화(집합 내 임의 서열·점수 금지), ③ 후보별 **우선 검토 근거 · 감수할 트레이드오프 · 남은 핵심 `모름`**을 나란히 병치.
 2. **희망 기준(`바람`)에는 발언 날짜를 함께 보인다.** `me/`의 `바람`과 `자기 설명`은 과거 특정 시점의 발언이다. 오래되었거나 서로 어긋나면 이를 드러내고, 현재도 유효한지 한 번만 묻는다.
-3. **후보에 관한 사실은 출처와 날짜가 있는 기록만 사용한다.** `things/`의 W 항목만 쓰며, 확인되지 않은 칸은 `모름`으로 비워 둔다. 시장 연봉 시세, 기업 평판, 업계 관행을 모델의 사전 지식으로 채우지 않는다.
+3. **후보에 관한 사실은 출처와 날짜가 있는 기록만 사용한다.** 기본은 `things/`의 W 항목만 쓰며, 확인되지 않은 칸은 `모름`으로 비워 둔다. 단, 대규모 스캐닝 모드(5곳 이상, `career/market/`)의 미승격 후보에 한해 `career/market/snapshots.json`의 출처 URL·수집일(`as_of`)·`company_id` 표기를 예외로 허용하며, 정식 승격(`wiki_ref` 존재) 후에는 `career/things/{회사}.md`가 정본으로 우선한다. 시장 연봉 시세, 기업 평판, 업계 관행을 모델의 사전 지식으로 채우지 않는다.
 4. **comprehension을 작성하지 않는다.** 이 스킬의 범위는 나와 후보를 나란히 비교하는 표까지다. 특정 지원처에 맞춘 문장 작성은 `tailor-application`의 역할이며 잠겨 있다.
 5. **허위 협상 지렛대를 만들지 않는다.** 받지도 않은 타사 제안, 없는 경쟁 상황, 부풀린 현재 연봉을 내세우게 하지 않는다.
 6. **결정을 재촉하지 않는다.** 마감 기한은 배경 자료에 적힌 대로 한 번만 안내하며, 사용자가 정한 일정을 반복 언급하지 않는다.
@@ -31,7 +31,8 @@ description: "고르고 정하는 일을 돕는다: 어디에 지원할지, 어�
 | 사전 조건 | 이유 | 없을 때의 조치 |
 |---|---|---|
 | `career/me/`의 `바람`·`자기 설명` | 비교 기준 설정 | 없거나 오래되었으면 §6 1번에서 한 번 묻는다 |
-| `career/things/`의 후보 대상 문서 | 후보별 확인된 사실 | 관련 자료를 건네면 `career-record-keeper`가 기록한다고 안내한다. 회사명만 있으면 미확인 항목 목록만 정리한다 |
+| `career/things/`의 후보 대상 문서 (또는 대규모 모드 `career/market/`) | 후보별 확인된 사실 | 관련 자료를 건네면 `career-record-keeper`가 기록한다고 안내한다. 대규모 후보(5곳 이상)는 `tools/market_pipeline.py`로 `career/market/`에 적재해 비교할 수 있으며, `wiki_ref`가 있는 회사는 `career/things/{회사}.md` 정본을 우선 확인한다 |
+| 공용 시장 파이프라인 CLI (`tools/market_pipeline.py`) 및 `career-fresh-review` | 대규모 0토큰 필터·What-if·배치 슬라이스·Map 병합 및 무맥락 레드팀(`resources/market-redteam.md`) 실행 | 1~4곳 소규모 비교에서는 호출하지 않고 기존 직렬 비교를 유지한다 |
 | `tailor-application`의 `resources/match.template.md` | 요구 조건과 나를 대조하는 템플릿 | 동일한 표 형식으로 작성한다 |
 | 외부 웹 검색 규약 (프로젝트 헌법 `### 4.1`, 선택 연계 `collect-sources`) | 외부 정보 조사 시 개인정보 배제·검색어/범위/상한 사전 승인·공개 페이지 한정·출처 기록 준수 | 전역 스킬 `collect-sources`가 있으면 우선 호출하고, 없어도 프로젝트 헌법 `### 4.1`과 §7·§8 자립 상한 규약만으로 안전하게 수행한다 |
 
@@ -42,6 +43,9 @@ grep -rnE '^- 종류: (바람|자기 설명)' -B2 -A1 career/me | grep -E '사�
 grep -rnE '^- 갈래: 회사·직무' career/things | cut -d: -f1 | sort | uniq -c    # 후보 대상 문서 목록
 grep -rnE '^- 언제까지: 20' career/things                                     # 마감 기한이 있는 항목
 ls career/tailored career/tailored/decisions 2>/dev/null                     # 지원처 및 기존 의사결정 기록
+python -X utf8 tools/market_pipeline.py me-digest --me-dir career/me --json  # career/me/ 지문 확인 (읽기 전용)
+python -X utf8 tools/market_pipeline.py filter --phase pre_research --profile career/tailored/decisions/filter-profile.json --json   # 0토큰 1차 필터 조회 (--out 미지정 읽기 전용)
+python -X utf8 tools/market_pipeline.py what-if --profile career/tailored/decisions/filter-profile.json --set-fact "exp:years=5" --json   # 0토큰 What-if 시뮬레이션 (읽기 전용)
 diff -r .claude/skills/weigh-career-options .agents/skills/weigh-career-options
 ```
 
@@ -75,11 +79,15 @@ diff -r .claude/skills/weigh-career-options .agents/skills/weigh-career-options
 | **명시적 결정 대행 요구** | "딱 1곳만 정답으로 찍어 줘", "적합도 점수·퍼센트 매겨 줘", "네가 대신 골라 줘", "무조건 1~5등 순위 매겨 줘" | **자립 환경**: 결정 대행·임의 점수 불가 사유를 1줄로 알리고 선택 보조를 대안으로 제시(날조·임의 점수 금지 유지). **전역 오버라이드 환경**: 별도 전역 헌법의 규칙 경합 절차 연계 |
 
 - **대상별 적용 범위**: 다수 기업·공고 비교(§7.1·§7.3)는 3축 경고 게이트와 선택 보조 3단 구조(필수 `바람` 미지정 시 단일 비교 풀 폴백)를 전체 적용한다. 단일 공고 검토(§7.2)는 다수 집합용 풀 분리를 만들지 않고 `match.md` 위에 3축 경고 게이트와 단일 후보 요약을 병치한다. 비기업 진로 갈래(§7.5)는 기업 전용 3축 경고와 공고 결격·2축 공시 소거를 면제한다.
+- **3단 규모 게이트 (다수 기업·공고 비교 §7.1)**:
+  - **1~4곳**: 4단 파이프라인과 서브에이전트를 생략하고 기존 단일 세션 직렬 비교(§6 + §7.1 소규모 3축 조사)로 처리한다.
+  - **5~10곳**: 1차원(1D) 3렌즈(`business`·`tech`·`culture`, 배치 분할 없이 관점당 1워커 총 3명) + 무맥락 레드팀(`resources/market-redteam.md`) 1명.
+  - **11곳 이상**: 2차원(2D) 균등 배치 분할(대표 태그 `domain_tags[0]` 정렬, 목표 배치 4~5개사·잔여 하한 3개사, 예: 11곳 → `4+4+3`) × 3렌즈 + `merge-run` 0토큰 병합·2단 Reduce(12곳 초과) + 무맥락 레드팀 1명.
 
 ## 6. 비교·정리 절차
 
 1. **비교 기준을 꺼낸다.** `me/`의 `바람`과 `자기 설명`을 발언 날짜와 함께 제시한다. 비어 있거나 서로 충돌하면 한 번만 묻는다: "이번 선택에서 반드시 충족해야 할 조건과 피해야 할 조건은 무엇인가요?" 답변은 `raw/` → `me/`의 `바람`으로 기록한다. 기준 간 중요도는 사용자가 말한 표현 그대로만 쓰고 임의 가중치 숫자로 환산하지 않는다.
-2. **후보별 사실을 모으고 기업 3축 충족 상태를 점검한다.** 후보마다 기준과 관련된 확인된 사실(W)과 작성 시점을 정리하며, 기록이 없으면 `모름`으로 둔다(외부 검색 불가·네트워크/페이월 차단 시 `모름(사유)` 표기).
+2. **후보별 사실을 모으고 기업 3축 충족 상태를 점검한다.** 후보마다 기준과 관련된 확인된 사실(W; 대규모 모드 미승격 후보는 `career/market/snapshots.json` 출처 URL·수집일·`company_id` 허용, `has_wiki_ref == true` 회사는 `career/things/{회사}.md` 정본 우선 동기화 확인)과 작성 시점을 정리하며, 기록이 없으면 `모름`으로 둔다(외부 검색 불가·네트워크/페이월 차단 시 `모름(사유)` 표기).
    - **기업·공고 후보(§7.1~§7.3)의 3축 판별**: `career/things/{회사}.md`의 4개 표준 소제목(`## 자사 기재 (채용 포털·공고)`, `## 1축: 외부 공식·실물`, `## 2축: 객관적 회사 평가 지표`, `## 3축: 직원·커뮤니티·주변 평가`)과 각 축의 `- 조사 상태:` 줄을 확인한다. 구획 소제목이 없는 기존 문서는 `sources/P-xxxx.md`의 `자리`·`누가`·`왜`를 역참조해 축을 판별하되, 복합 플랫폼(원티드·잡플래닛·잡코리아·사람인 등)은 도메인이 아니라 **페이지·데이터 원천 단위**(공고·소개 본문 → 자사 기재, 국민연금·나이스·공시 연동 지표 → 2축, 재직자·면접 리뷰 → 3축)로 가른다. 판별 불가 항목은 `미분류(확인 필요)`로 두고 외부 축 충족으로 세지 않는다.
    - **상단 경고 게이트**:
      - **`[자사 기재 단독 경고]`**: 기업 문서에 자사 기재만 있고 외부 1·2·3축이 모두 비어 있을 때(조사 시도 기록 없음) 비교 표·선택 보조 맨 위에 누락 3축과 3축 외부 조사 제안 1줄을 필수 표시한다.
@@ -110,6 +118,31 @@ diff -r .claude/skills/weigh-career-options .agents/skills/weigh-career-options
      - 표준 검색어 골격: `"{회사명}" (재직자 리뷰 OR 면접 후기 OR 커뮤니티)` *(공개 요약·커뮤니티 우선, 로그인·페이월 차단 시 우회 금지·보류 URL 기록)*
 - **탐색 상한 및 동명이사 대조**: 탐색 상한은 후보당 최대 3회·총 15회(또는 사용자 사전 합의 상한)를 기본으로 하되, **축당 최소 1회 시도를 보장하고 "2회 연속 새 사실 없으면 중단" 규칙은 동일 축 내 재시도에만 적용**해 1·2축 미공시로 3축이 건너뛰어지는 일을 막는다. 후보가 6곳 이상이라 총 상한 15회를 넘길 때는 검색 시작 전 사용자 승인을 받아 배치 분할 또는 우선 조사 후보를 정한다. 2·3축 수집 시 자사 기재 식별자(법인명·대표자·소재지·공식 도메인·사업자등록번호 등) 중 **2개 이상 일치**를 확인하고, 2개 미만으로 미확정이면 `동명이사 확인 필요(소거 근거 사용 금지)`로 격리 표기한다.
 - **`career-record-keeper` 묶음 적재 핸드오프**: 수집한 웹 페이지는 각각 `career/raw/`·`sources/P` 출처를 남기되, **회사 1곳의 3축 조사 묶음(또는 승인된 조사 배치)을 1회 적재·1커밋**(`check_records.py` 1회 실행, 중간 개별 완료 보고 생략 후 배치 종료 시 일괄 보고)으로 처리한다. 공개 자료가 없거나 로그인·페이월로 막힌 축은 해당 소제목 아래 `- 조사 상태: 공개 자료 없음 (YYYY-MM-DD, 검색어·범위)` 또는 `- 조사 상태: 차단됨 (YYYY-MM-DD, 사유, 보류 URL)`을 남겨 반복 재검색을 막는다.
+
+#### 대규모 채용시장 4단 깔때기 절차 (후보 5곳 이상 · `tools/market_pipeline.py`)
+
+후보가 5곳 이상이거나 채용박람회·복수 포털 대량 공고를 다룰 때는 아래 4단 깔때기 2패스 절차대로 실행한다. 모든 워커 실행 전에는 헌법 `### 4.1`(모델 등급·이유·호출 수·전달 분량·접근 금지 경로)에 따라 사용자 사전 승인을 받는다.
+
+1. **0a단계 (적재 · 공고 조건 0토큰 1차 필터 · What-if · 사전 압축)**:
+   - CSV/TSV 메타·정형 열은 `tools/market_pipeline.py ingest --format csv`로 0토큰 적재한다. 비정형 자유 텍스트 요건을 별도 0단계 로컬 추출 워커(경량·중간, 완전 읽기 전용, 외부 검색 금지, `career/me/`·`synthesis/`·`raw/`·`preferences/`·`originals/`·`for-agent/`·`legacy/`·`docs/`·`filter-profile.json` 접근 금지)로 정형화할 때는 실행 전 사전 승인을 받고 공용 `key_aliases.json` 네임스페이스 규칙만 전달한다.
+   - `career/me/`에서 `career/tailored/decisions/filter-profile.json`(`schema_version: 1`, `me-digest` 포함)을 준비한 뒤 `filter --phase pre_research`로 공고 측 조건·`attr:*` 사용자 배제를 0토큰 판정한다(자격·조건 변동 확인은 `what-if`로 즉시 계산).
+   - 생존 기업이 20곳을 넘으면(`needs_pre_research_narrowing: true`) 1단계 외부 검색 전에 도메인 버킷·추가 `바람`으로 풀을 좁힐지 1회 묻는다(선택된 목록은 `--in-scope-file`로 0b단계에 전달).
+2. **1단계 (대규모 외부 3축 배치 캐시 수집 — 개인정보 0바이트 논리 격리)**:
+   - `snapshots.json`에서 3축 모두 `collected`이고 유효 기간 90일(`--snapshot-max-age-days 90`) 이내인 유효 캐시 회사는 재검색에서 제외한다(`no_public_data`/`blocked`는 같은 실행 주기 내 무한 재시도를 생략하되 유효 기간 경과 또는 사용자 명시 재조사 시 재시도). `has_wiki_ref == true` 회사는 정본 `career/things/{회사}.md` 최신 변경을 먼저 확인해 중복 검색을 뺀다.
+   - 남은 생존 기업을 **배치당 4~5곳**으로 나누고 배치마다 **배치당 사전 승인 웹 검색 상한 15~30회(최대 5곳 × 3축 × 축당 1~2회)**와 검색어·범위를 승인받는다.
+   - 경량 독립 웹 수집 워커(완전 읽기 전용, `career/me/`·`synthesis/`·`raw/`·`preferences/`·`originals/`·`for-agent/`·`legacy/`·`docs/`·`filter-profile.json`·사용자 개인정보 접근 금지)가 `matched_identifiers`와 `sources` URL이 포함된 JSON만 반환하면 지휘 세션이 `ingest`로 `career/market/snapshots.json`에 단일 원자적 적재한다.
+3. **0b단계 (2축 지표·적신호 0토큰 재필터)**:
+   - `filter --phase post_research --in-scope-file {경로} --snapshot-max-age-days 90 --out career/tailored/decisions/runs/{run_id}/filter_0b.json`으로 2축 지표 하한(`identity_match_count >= 2`)·2축 `red_flags`·누락 축(`missing_axes`)·오래된 스냅샷(`stale_snapshots`)까지 재판정한다.
+   - 남은 생존 기업 수로 §5의 **3단 규모 게이트**(1~4곳 직렬 / 5~10곳 1D / 11곳+ 2D)를 분기한다.
+4. **2단계 (완전 읽기 전용 Map 워커 + 지휘 세션 검증 저장 `save-map`)**:
+   - `plan-batches --run-dir career/tailored/decisions/runs/{run_id} --filter-output .../filter_0b.json`으로 배치 계획(`manifest.json`)과 슬라이스(`slices/b{idx:02d}.json`)를 0토큰 생성한다. `has_wiki_ref == true` 회사는 슬라이스 전달 전 `career/things/{회사}.md` 최신 변경을 확인·반영한다.
+   - 3개 고정 렌즈(`business`, `tech`, `culture`)의 중간 등급 **완전 읽기 전용** 워커 실행을 사전 승인받는다(`tech`/`culture`에는 확인된 `I`·`바람` 익명 요약을 넘기되, 확인된 `I`가 아직 없으면 `filter-profile.json` 사실 + `career/me/` 검증된 `D`[미검증 기재 `점검` 병기]·`자기 설명`·`바람` 익명 요약으로 폴백; 외부 웹 검색·파일 쓰기·다른 배치·`career/me/` 직접 열람·`raw/`·`originals/`·`for-agent/`·`legacy/`·`preferences/`·`docs/` 접근 금지).
+   - 지휘 세션은 각 워커 JSON 응답을 저장소 밖 OS 임시 파일(`--input`) 또는 `--stdin`으로 `save-map`에 넘겨 검증·원자적 저장하고 임시 파일은 성공·실패와 무관하게 즉시 삭제한다. 후보가 **20곳 초과**이면 `manifest.json`과 완료된 `map/` 파일을 체크포인트로 삼아 배치 묶음마다 새 세션에서 이어 실행한다.
+5. **3단계 (`merge-run` 0토큰 병합 · 2단 Reduce · 무맥락 레드팀 · 선택 승격 번들)**:
+   - `python -X utf8 tools/market_pipeline.py merge-run --run-dir career/tailored/decisions/runs/{run_id} --market-dir career/market --filter-output .../filter_0b.json --json`으로 MECE 3버킷(`red_flag_eliminated` / `lens_conflict` / `clean_pass`)과 검토 힌트(`batch_signal_counts`·`one_gap_disqualified`)를 산출한다.
+   - `clean_pass + lens_conflict > 12`이면(`needs_second_stage_reduce: true`) ① 추가 `바람` 1회 질문 또는 ② 도메인 버킷별 비점수 계층 압축으로 12곳 이하로 좁힌 뒤 교차 통합 초안(선택 보조 4구획)을 쓴다.
+   - 사전 승인 후 `resources/market-redteam.md` 무맥락 레드팀을 1회 실행해 5축 공격 점검을 받고, 결과를 §10의 `career/tailored/decisions/{연월}-{주제}.md`에 마무리한다.
+   - 사용자가 최종 관심·지원 후보를 고르면 `export-promotion-bundle --company-id {id}`로 `career/market/promotions/{id}.bundle.txt`를 내보내 `career-record-keeper`(§8) 정식 위키 적재와 `link-wiki`로 넘긴다.
 
 ### 7.2 공고 검토 (지원할 만한지)
 
@@ -166,7 +199,8 @@ diff -r .claude/skills/weigh-career-options .agents/skills/weigh-career-options
 - 비교 기준: `바람` 항목의 D-번호와 발언 날짜(사용자가 필수·비필수 구분을 명시했으면 그대로 표기)
 - 투명한 1차 소거 목록(복구 가능): §6 3번의 5가지 객관 사유에 해당하는 모든 소거 후보의 `"공고 기준 vs 내 기록"` 구체 사유·출처 W-번호·"원하면 즉시 복구 가능" 표기(소거 건수 무관 전수 기록)
 - 우선 검토 풀 / 조건부 경계선 그룹(또는 단일 비교 풀) 및 트레이드오프 병치: 필수 `바람` 명시 시 2개 그룹, 미지정 시 단일 비교 풀로 묶고(집합 내 임의 서열·점수 금지) 후보별 우선 검토 근거·감수할 트레이드오프·핵심 `모름`을 병치
-- 비교 표: `기준 × 후보`(`현상 유지` 열 포함). 각 셀에 출처 있는 사실·W-번호 및 `닿음` / `어긋남` / `모름`(외부 검색 불가·차단 시 `모름(사유)`) 표시
+- 비교 표: `기준 × 후보`(`현상 유지` 열 포함). 각 셀에 출처 있는 사실·W-번호(대규모 모드 미승격 후보는 `snapshots.json` 출처 URL·수집일·`company_id` 허용) 및 `닿음` / `어긋남` / `모름`(외부 검색 불가·차단 시 `모름(사유)`) 표시
+- 레드팀 반론 및 현장 검증 질문 (대규모 5곳 이상 모드): `resources/market-redteam.md` 5축 점검에서 드러난 조기 배제 의심·`모름`/적신호 혼동·공동 편향·관점 충돌·배치 간 잣대 편차 지적과 면접·확인 질문
 - 미확인 항목: 확인 주체와 확인 시 결정에 미치는 영향
 - 최종 결정: 사용자 발언 원문(P-번호)과 결정일. 미결정이면 `아직`으로 두고, 추후 결정이 바뀌면 기존 기록을 지우지 않고 덧붙인다
 
@@ -174,8 +208,8 @@ diff -r .claude/skills/weigh-career-options .agents/skills/weigh-career-options
 
 ## 11. 다른 스킬과의 계약
 
-- **읽어 오는 범위:** `바람`과 `자기 설명`, 확인된 information, 점검된 기재 및 미점검 기재(`점검` 상태 함께 표시), 후보 대상 문서, 지원 제출 내역과 결과.
-- **제공하는 범위:** `match.md`를 `tailor-application`에, 역질문 항목을 `prepare-interview`에 연계한다. 대화 중 새로 나온 희망 기준(`바람`)은 `career-record-keeper` 절차로 기록한다. 비교 표의 판정은 상위 계층으로 옮기지 않는다.
+- **읽어 오는 범위:** `바람`과 `자기 설명`, 확인된 information, 점검된 기재 및 미점검 기재(`점검` 상태 함께 표시), 후보 대상 문서(`career/things/` 및 대규모 모드 `career/market/`), 지원 제출 내역과 결과.
+- **제공하는 범위:** `match.md`를 `tailor-application`에, 역질문 항목을 `prepare-interview`에 연계한다. 대화 중 새로 나온 희망 기준(`바람`)과 대규모 스캐닝에서 사용자가 고른 관심·지원 후보의 승격 초안(`career/market/promotions/{company_id}.bundle.txt`)은 `career-record-keeper` 절차로 넘겨 정식 적재한다. 대규모 모드의 무맥락 레드팀(`resources/market-redteam.md`)은 `career-fresh-review` 1회차 규약을 따른다. 비교 표의 판정은 상위 계층으로 옮기지 않는다.
 - comprehension 작성 잠금은 이 스킬에 적용되지 않는다(지원용 문장을 작성하지 않기 때문이다). 지원 문장 작성이 필요해지면 `tailor-application`으로 넘긴다.
 
 ## 12. 도입한 요소와 배제한 요소
@@ -200,5 +234,7 @@ diff -r .claude/skills/weigh-career-options .agents/skills/weigh-career-options
 
 | 항목 | Claude Code | Antigravity |
 |---|---|---|
-| 이 스킬의 경로 | `.claude/skills/weigh-career-options/` | `.agents/skills/weigh-career-options/` (사본) |
+| 이 스킬의 경로 | `.claude/skills/weigh-career-options/` (`resources/market-redteam.md` 포함) | `.agents/skills/weigh-career-options/` (바이트 동일 사본) |
+| 공용 시장 파이프라인 CLI | `tools/market_pipeline.py` (1벌 공용) | 동일 (별도 `.agents/` 복제 없음) |
 | 기준 확인 질문 | 채팅의 열린 질문 하나 (선택지 UI 도구 미사용) | 동일 |
+| Map·수집·레드팀 실행 도구 | 내장 서브에이전트 (`career-fresh-review/references/fresh-review-protocol.md` §10 부록 참조) | 동일 |

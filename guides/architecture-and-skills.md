@@ -60,19 +60,19 @@ flowchart TD
 
 | 구분 | 스킬 | 담당 역할 | 기록 폴더 |
 |---|---|---|---|
-| ① 쌓기 | `career-record-keeper` | 자료 적재, 단기 마감 부분 출발 시 장기 회수 후보 분리 기록, `작성 티어`·구판 기준선 관리, 사실 점검, 위키 무결성 점검(`check_records.py`) | `career/{raw,sources,me,things}/` |
+| ① 쌓기 | `career-record-keeper` | 자료 적재, 단기 마감 부분 출발 시 장기 회수 후보 분리 기록, 대규모 스캐닝 `.bundle.txt` 정식 승격 및 `link-wiki` 연결, `작성 티어`·구판 기준선 관리, 사실 점검, 위키 무결성 점검(`check_records.py`) | `career/{raw,sources,me,things}/` |
 | ② 이해하기 | `interpret-career-record` | ①→② 위키 준비도 진단·주제별 선행 배치 점검, 초안 전 이해 되짚기·과압축 방지 분리, 사람 설명(information) 작성·2갈래 무맥락 검증(`claim-tracer` + 선택 `reader-check`), 경험 발굴·미설명 실전 작업물 언어화 면담, 미뤄 둔 항목 브리핑 | `career/synthesis/` |
 | ③ 지원 글 | `tailor-application` | 공고별 매칭, comprehension, `materials.md` 작성, 4렌즈 분리 리뷰(A 사실→B 외부 독자→C 양식·노하우→D 문체), 선택 `submitted.md` 보관 | `career/tailored/<지원할 곳>/` |
 | ④ 면접 준비 | `prepare-interview` | 실제 제출본(`originals/`·`submitted.md` 우선순위)·배경 기반 예상 질문, 답변 재료, 모의 연습, 역질문 | `career/tailored/<지원할 곳>/` |
-| ⑤ 고르고 정하기 | `weigh-career-options` | 3축 외부 기업 조사(자사 기재 단독·부분 충족 경고), 선택 보조(투명 1차 소거·우선 검토 풀/트레이드오프 병치), 제안 비교·처우 협상·진로 탐색·회고 | `career/tailored/decisions/` |
+| ⑤ 고르고 정하기 | `weigh-career-options` | 3축 외부 기업 조사(자사 기재 단독·부분 충족 경고), 선택 보조(투명 1차 소거·우선 검토 풀/트레이드오프 병치), 대규모 4단 깔때기(`career/market/` 0토큰 2패스 필터·What-if·1D/2D Map-Reduce·무맥락 레드팀), 제안 비교·처우 협상·진로 탐색·회고 | `career/tailored/decisions/` (`career/market/` 스캐닝) |
 | ⑥ 노하우 팩 | `build-knowhow-pack` | 비공개·출처불명 자료를 개인 노하우 팩(`write.md`·`check.md`)으로 가공 | `career/knowhow/` |
 | 자립 사본 | `commit-changes` | 커밋 메시지 형식·SemVer 점검(`check_commit_msg.py`) | — |
-| 자립 사본 | `career-fresh-review` | ②·③의 1회차 무맥락 검증(말마디 대조 `claim-tracer.md` · 사람 설명 독자 오독 `reader-check.md` · 렌즈 B 외부 독자 `external-reader.md`) 규약 | — |
+| 자립 사본 | `career-fresh-review` | ②·③·⑤의 1회차 무맥락 검증(말마디 대조 `claim-tracer.md` · 사람 설명 독자 오독 `reader-check.md` · 렌즈 B 외부 독자 `external-reader.md` · 대규모 후보 비교 레드팀 `market-redteam.md`) 규약 | — |
 | 자립 사본 | `llm-wiki-maintainer` | Karpathy "LLM Wiki" 패턴의 일반 운영 절차(원문 링크 분리) | — |
 
 - **두 벌 동기화 및 지원 범위**: Claude Code(`.claude/skills/`)와 개방형 규약 경로(`.agents/skills/`)에 동일한 사본을 유지합니다. 스킬을 고칠 때는 `.claude/skills/`를 기준으로 수정한 뒤 `.agents/skills/`와 일치시킵니다. 헌법·스킬 파일 규약 자체는 개방형이지만, 이 하네스의 세션 시작 개인정보 보호·자가 보호 훅은 하네스별 훅 이벤트·페이로드·1턴 차단 방식에 강하게 의존하므로 **현재 지원 범위는 Claude Code와 Google Antigravity 2종**입니다. 다른 에이전틱 코딩 하네스에서 사용하려면 해당 하네스의 네이티브 훅에 이 저장소의 3종 이벤트(`session-start`·`prompt`·`pre-tool`)와 어댑터(`tools/guards/adapters.py`)를 정확히 매핑하는 준비가 필요하며, 매핑을 확인하신 분의 이슈·PR 기여를 환영합니다.
 - **단독 동작 · 전역 환경 병행**: 별도 전역 웹 검색·작업 관리 스킬이 없어도 프로젝트 헌법 `### 4.1` 공통 4대 안전선과 각 스킬의 탐색 상한만으로 자립 동작합니다. 사용자의 전역 스킬이나 전역 헌법이 함께 있는 환경에서는 충돌 없이 병행하며, 규칙이 부딪히면 더 엄격한 안전 규칙을 적용하고 알립니다.
-- **공용 도구 및 세션 가드 계층 (`tools/`, `.claude/settings.json`, `.agents/hooks.json`)**: `tools/extract_source.py` + `tools/format_extractors/`가 특수 문서 포맷 해독을 맡고, `tools/session_guard.py` + `tools/guards/`(`contracts`, `config`, `state`, `path_guard`, `policy`, `adapters`)가 Claude Code(`.claude/settings.json`)·Google Antigravity(`.agents/hooks.json`)의 세션 시작 개인정보 보호 가드와 로컬 고위험 설정(`.job-manager.risk.json`)·훅 코드 자가 보호를 맡습니다(전부 Python 3 표준 라이브러리 전용).
+- **공용 도구 및 세션 가드 계층 (`tools/`, `.claude/settings.json`, `.agents/hooks.json`)**: `tools/extract_source.py` + `tools/format_extractors/`가 특수 문서 포맷 해독을, `tools/session_guard.py` + `tools/guards/`(`contracts`, `config`, `state`, `path_guard`, `policy`, `adapters`)가 Claude Code(`.claude/settings.json`)·Google Antigravity(`.agents/hooks.json`)의 세션 시작 개인정보 보호 가드와 로컬 고위험 설정(`.job-manager.risk.json`)·훅 코드 자가 보호를, `tools/market_pipeline.py` + `tools/market_tools/`(`contracts`, `entity_store`, `filter_engine`, `map_reduce`, 데이터 프리셋 `scales_preset.json`·`key_aliases.json`)가 대규모 채용시장 0토큰 2패스 필터·범용 What-if·1D/2D 배치 슬라이스·Map 응답 검증 병합·승격 초안 번들 내보내기를 맡습니다(전부 Python 3 표준 라이브러리 전용).
 - **권위 우선순위 (6단계 단일 사슬)**: `프로젝트 헌법(§1~§4.1) > 공개 스킬 불변 안전장치 > 지원처 전용 things/(지원 방법) > 개인 범용 노하우 팩(career/knowhow/) > 대화·전달 선호(preferences/communication.md) > 공개 스킬의 순수 기본 작성 관행`.
 
 ---

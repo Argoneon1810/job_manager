@@ -20,13 +20,14 @@ tailored/decisions/                지원처·제안·진로 비교 및 의사�
 
 | 폴더 | 역할 | 취급 규칙 |
 |---|---|---|
-| `career/` | 위키 본체 (개인 브랜치에만 커밋) | 위 계층의 `raw/`·`sources/`·`me/`·`things/`·`synthesis/`·`knowhow/`·`tailored/`와 선택 파일 `schema-baseline.md`(구판 `P` 논리 분리 정수 기준선)·`tailored/<지원할 곳>/submitted.md`(해당 건 면접·상담 준비 전용 실제 제출 스냅샷, 상위 역류·타사 재사용 금지)가 이 안에 있다. (1) `preferences/`만 먼저 커밋해 아직 `career/sources/`를 시작하지 않은 상태는 정상 미초기화다. (2) 그 밖에 개인 브랜치에서 `career/` 작업 폴더가 비어 있을 때만 1회 확인해, `.gitkeep` 외 파일이 과거 커밋 이력에 있으면 새로 만들지 않고 기록 유실 가능성을 알린다 |
+| `career/` | 위키 본체 (개인 브랜치에만 커밋) | 위 계층의 `raw/`·`sources/`·`me/`·`things/`·`market/`(선택 대규모 스캐닝 사이드카)·`synthesis/`·`knowhow/`·`tailored/`와 선택 파일 `schema-baseline.md`(구판 `P` 논리 분리 정수 기준선)·`tailored/<지원할 곳>/submitted.md`(해당 건 면접·상담 준비 전용 실제 제출 스냅샷, 상위 역류·타사 재사용 금지)가 이 안에 있다. (1) `preferences/`만 먼저 커밋해 아직 `career/sources/`를 시작하지 않은 상태는 정상 미초기화다. (2) 그 밖에 개인 브랜치에서 `career/` 작업 폴더가 비어 있을 때만 1회 확인해, `.gitkeep` 외 파일이 과거 커밋 이력에 있으면 새로 만들지 않고 기록 유실 가능성을 알린다 |
+| `career/market/` | 외부 사실 전용 미승격 대규모 스캐닝 사이드카 (개인 브랜치 전용) | 회사(`companies.json`)·공고(`postings.json`)·시계열 3축(`snapshots.json`) 정형 JSON을 보관하며 `weigh-career-options` 대규모 모드에서 0토큰 필터·배치 비교에 쓴다. 정식 위키 승격은 `export-promotion-bundle`(`promotions/{id}.bundle.txt`) → `career-record-keeper` → `link-wiki` 경유만 허용하고(`career/things/` 직접 쓰기 금지), 사용자 기준이 결합되는 `filter-profile.json`·`runs/`는 `career/tailored/decisions/`에 분리한다 |
 | `preferences/` | 대화·전달 선호 (`communication.md`, 개인 브랜치 전용) | 커리어 사실을 적지 않으며, 없거나 비어 있으면 기본값으로 시작한다. 읽기 계약·투영경·갱신 절차는 `### 4.2`를 따른다 |
 | `career/knowhow/` | 개인 비공개 노하우 팩 (`things/` `갈래: 지원 방법` 파생 가공층, 개인 브랜치 단일 사본) | `me/`·`synthesis/`의 근거로 역류 쓰지 않고 `tailored/` 경험을 직접 반영하지 않는다. 공개 브랜치(`main`) 승격·수동 발췌 복붙·외부 반출을 금지한다 |
 | `career/raw/` | 대화 발언, 아티팩트, 웹 문서를 에이전트가 **최초 1회** 원문 그대로 옮겨 적은 원본 | 한 번 옮겨 적은 뒤에는 수정하지 않는다 |
 | `originals/` | **전달 폴더 1 (처리 확정 원본).** 하네스가 반드시 위키에 반영해야 할 원본 파일이 보관되는 곳 | `career-record-keeper`(§3 ①)로 끝까지 처리한다. 아래 "파일 건네받기" 절차로 처음 넣는 경우 외에는 읽기만 한다 |
 | `for-agent/` | **전달 폴더 2 (참고·판단 대기).** 참고용 자료나 위키 반영 여부를 판단해야 하는 파일 | 에이전트가 읽고 처리 여부를 판단한다. 언제든 비워질 수 있으므로 위키의 근거로 인용하지 않는다 |
-| `tools/` | **공용 로컬 포맷 해독 및 세션 가드 툴 계층 (1벌, 표준 라이브러리 전용).** `.hwpx`·`.docx`·`.pptx`·`.zip`·`.mht` 내장 추출, `.hwp`·`.psd`·`.doc` 선택 CLI 연동, 세션 시작 개인정보 보호 가드(`tools/session_guard.py`·`tools/guards/`) | 커리어 도메인 규칙과 개인정보를 적지 않는다. 해독 산출물은 저장소 밖 OS 임시 경로에만 생성하고 정리한다. 가드 상태 파일은 `<git-common-dir>/job-manager-guards/`에 보관한다 |
+| `tools/` | **공용 로컬 포맷 해독·세션 가드·대규모 시장 파이프라인 툴 계층 (1벌, 표준 라이브러리 전용).** `.hwpx`·`.docx`·`.pptx`·`.zip`·`.mht` 내장 추출, `.hwp`·`.psd`·`.doc` 선택 CLI 연동, 세션 시작 개인정보 보호 가드(`tools/session_guard.py`·`tools/guards/`), 대규모 채용시장 0토큰 필터·What-if·Map-Reduce 병합 CLI(`tools/market_pipeline.py`·`tools/market_tools/`) | 커리어 도메인 규칙과 개인정보를 적지 않는다. 해독 산출물은 저장소 밖 OS 임시 경로에만 생성하고 정리한다. 가드 상태 파일은 `<git-common-dir>/job-manager-guards/`에 보관한다 |
 | `legacy/` | 현재 하네스 구조를 세우기 전의 과거 자료 | 규칙이나 근거로 읽지 않으며, 사용자가 요청할 때만 연다 |
 | `docs/concepts/` | 하네스 제작 문서(브리프, 설계, 검토). 제작자의 개인 브랜치에만 존재 | 개인정보와 개인 사정을 적지 않는다 |
 | `docs/drafts/`, `docs/backups/` | 적용 전 초안, 변경 전 백업 사본 | 현행 규칙으로 읽지 않는다 |
