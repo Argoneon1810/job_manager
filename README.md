@@ -35,6 +35,7 @@
 | `.hwp`·`.psd`·`.doc`·`.zip` 등 문서 포맷 지원과 선택 도구가 궁금하다 | [문서 포맷 지원과 선택 외부 도구](guides/optional-tools.md) |
 | 내 이력서·대화 선호가 GitHub에 실수로 올라가지 않는지 확인하고 싶다 | [개인 기록 보관·브랜치·유출 방지](guides/privacy-and-branches.md) |
 | 위키 계층, 감사/열람 표면 분리, 스킬 9종의 역할과 한계가 궁금하다 | [구조와 스킬](guides/architecture-and-skills.md) |
+| 버전·날짜별로 무엇이 추가·변경되었는지 보고 싶다 | [변경 이력 (패치노트)](CHANGELOG.md) |
 
 ---
 

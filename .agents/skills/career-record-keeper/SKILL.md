@@ -66,7 +66,7 @@ grep -rhoE '^#+ [PDWIQ]-[0-9]{4}' $WIKI | grep -oE '[PDWIQ]-[0-9]{4}' | sort | u
 comm -23 <(grep -rhoE '[PDWIQ]-[0-9]{4}' $WIKI | sort -u) \
          <(grep -rhoE '^#+ [PDWIQ]-[0-9]{4}' $WIKI | grep -oE '[PDWIQ]-[0-9]{4}' | sort -u)   # 존재하지 않는 번호 참조
 ls career/sources | wc -l; grep -rhE '^### D-' career/me career/things | wc -l     # 자료 수, 기재 수
-grep -rnE '01[0-9][- ]?[0-9]{3,4}[- ]?[0-9]{4}|[0-9]{6}-[1-4][0-9]{6}|[^ ]+@[^ ]+\.[a-z]+' .claude/skills .agents/skills docs/concepts tools CLAUDE.md AGENTS.md   # 외부 공개 파일 내 개인정보 형식 검출 (내부 career/ 제외)
+grep -rnE '01[0-9][- ]?[0-9]{3,4}[- ]?[0-9]{4}|[0-9]{6}-[1-4][0-9]{6}|[^ ]+@[^ ]+\.[a-z]+' .claude/skills .agents/skills docs/specs docs/backlog tools guides CLAUDE.md AGENTS.md CHANGELOG.md   # 외부 공개 파일 내 개인정보 형식 검출 (내부 career/ 제외)
 diff -r .claude/skills/career-record-keeper .agents/skills/career-record-keeper     # 두 사본 일치 확인
 ```
 
@@ -516,7 +516,7 @@ career/
   - **파일에서 삭제해도 git 이력에는 남는다.** 사용자가 제외를 요청한 항목이 이미 커밋되어 있었으면, 파일에서 지우고 커밋한 뒤 이전 커밋 이력에 남아 있음을 알린다. 이력 자체를 지우는 작업은 되돌릴 수 없으므로 사용자가 명시적으로 지시할 때만 수행한다.
   - 기기가 고장 나면 로컬 이력도 함께 유실된다. 에이전트가 임의로 외부 백업을 만들지 않는다.
 - **긴 자료:** 긴 논문처럼 한 번에 읽기 큰 자료는 구간별로 나누어 읽으며 기록한다. 구간이 끝날 때마다 `적은 데까지`를 갱신하며, 작업이 중단되면 그 지점부터 이어 간다.
-- **세칙 오류가 드러났을 때:** 세칙은 사용자가 검토하지 않았다. 잘못된 세칙은 §12 ④ 재대조와 사용자의 정정 발언을 통해 드러난다. 자료 5건을 마쳤을 때와 첫 information을 확인받은 뒤에 에이전트가 재설계안(`docs/concepts/job-manager/wiki-outline.md`)과 이 스킬을 대조해 점검한다(사용자에게 검토를 요구하지 않는다). 고칠 부분이 나오면 변경 내용과 이유를 제시하고 수정한다.
+- **세칙 오류가 드러났을 때:** 세칙은 사용자가 검토하지 않았다. 잘못된 세칙은 §12 ④ 재대조와 사용자의 정정 발언을 통해 드러난다. 자료 5건을 마쳤을 때와 첫 information을 확인받은 뒤에 에이전트가 재설계안(`docs/specs/foundation/wiki-outline.md`)과 이 스킬을 대조해 점검한다(사용자에게 검토를 요구하지 않는다). 고칠 부분이 나오면 변경 내용과 이유를 제시하고 수정한다.
 - **원본 유실:** 원본 파일이 사라지면 data를 원문과 재대조할 수 없다. 기존 기록은 유지하고 대장의 `자리` 경로에 파일이 없음을 알린다.
 - **형식 손상:** 특정 항목이 형식에 어긋나 있으면 해당 항목만 오류로 알리고 나머지를 계속 처리한다. 추측으로 내용을 보완하지 않는다.
 - **과거 기록 `legacy/`:** 현재 하네스 구조를 세우기 전의 자료라 분류와 번호 체계가 다르다. 근거로 인용하거나 자동 변환하지 않으며, 사용자가 요청할 때만 연다. `raw/` 문서에 남아 있는 옛 경로는 `legacy/README.md`의 대응표로 확인한다.

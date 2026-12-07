@@ -1,0 +1,49 @@
+# 변경 이력 (CHANGELOG)
+
+`job_manager` 공개 하네스(`main`)의 주요 기능 추가, 변경, 수정 이력을 시간과 버전 순으로 기록합니다.
+버전 표기는 [유의적 버전(SemVer 2.0.0)](https://semver.org/lang/ko/)을 따르며, 모든 항목은 `main` 브랜치의 실제 커밋을 기준으로 적습니다.
+
+---
+
+## [Unreleased]
+
+- *(다음 패치 항목이 생기면 이 구획에 추가합니다.)*
+
+---
+
+## [v0.1.0] - 2026-12-07
+
+초기 공개 기준선(2026-12-02 ~ 2026-12-07 누적). 커리어 위키 핵심 구조, 로컬 포맷 해독·어댑터 확장, 노하우 팩, 자립형 하네스·대화 선호 경로, 세션 시작 개인정보 보호 가드, 작성 티어·4렌즈 분리 리뷰, 선택 보조·3축 외부 조사, 온보딩·사람 설명 품질 관문, 대규모 채용시장 4단 깔때기 파이프라인을 포함합니다.
+
+### 추가 (Added)
+
+- **대규모 채용시장 4단 깔때기 파이프라인 (2026-12-07)** — `a3c2bc7`, `32d80e7`, `0bf914d`
+  - 표준 라이브러리 전용 CLI(`tools/market_pipeline.py`, `tools/market_tools/`) 추가: 3계층 외부 시장 JSON 사이드카(`career/market/`), 5축 직교 0토큰 2패스 필터, 범용 What-if 시뮬레이션, 규모 게이트별 Map-Reduce 배치 분할·응답 검증(거부 vs 강등)·MECE 병합, 선별 승격 번들(`.bundle.txt`) 및 `link-wiki` 연결.
+  - `weigh-career-options` 대규모 탐색 4단계 절차, 무맥락 레드팀 프롬프트(`resources/market-redteam.md`), `career-fresh-review` 4번째 리뷰어 계약 및 단위·성능 테스트 33건 추가.
+- **사람 설명 이해 되짚기·과압축 방지·독자 오독 검증 (2026-12-07)** — `e86fe09`
+  - `interpret-career-record`에 초안 작성 전 이해 되짚기 관문, 과압축·임의 포괄 요약어 금지, 맥락 없는 독자 오독 점검(`resources/reader-check.md`) 추가.
+- **부분 출발·위키 준비도 진단·미설명 작업물 언어화·역요청 브리핑 (2026-12-07)** — `6defc23`
+  - 단기 마감 시 미전달 자산을 장기 회수 후보로 이월하는 부분 출발 규약, ①→② 전환 위키 준비도 진단, 미설명 실전 작업물 언어화 면담, 명시 위임 역요청과 일반 재촉 금지 경계, 미뤄 둔 항목 일괄 브리핑 추가.
+- **선택 보조 경계 및 3축 외부 기업 조사 규약 (2026-12-07)** — `0358abe`, `05075bd`
+  - 결정 대행 금지선과 투명한 선택 보조(객관 5사유 1차 소거·복구 가능·우선 검토 풀/경계선 그룹 압축) 경계 명시, 핵심 필수 스택 전무 소거 조건 정밀화, 단일 대화창 노출 양식 및 외부 3축 조사(공식·객관 지표·직원/커뮤니티 평가)·자사 기재 단독 경고 게이트 도입.
+- **외부 포맷 해독 도구 사용자 정의 어댑터 확장 (2026-12-07)** — `aeefa74`, `c2d1b3b`
+  - 저장소 외부 로컬 JSON 설정(`extractors.json`)으로 사용자 정의 CLI 포맷 어댑터를 `prepend`/`append`/`replace` 체인으로 결합할 수 있는 확장 계약과 스트리밍 상한·경로 경계 방어 추가.
+- **작성 티어 격리·실제 제출 스냅샷·4렌즈 분리 리뷰 (2026-12-07)** — `568f05a`
+  - 대장(`P`) `작성 티어` 계보(되먹임 오염 방지), 구판 기준선(`schema-baseline.md`), 실제 제출 문안 스냅샷(`submitted.md`), `tailor-application` 4렌즈 분리 리뷰(`resources/external-reader.md`) 도입.
+- **세션 시작 개인정보 보호 가드 훅 및 마스킹 가이드 (2026-12-07)** — `ad8bfae`, `fdacf79`, `79cae1d`, `65348ff`
+  - Claude Code(`.claude/settings.json`)와 Google Antigravity(`.agents/hooks.json`)에서 세션 첫 1회 LLM 전송·사전 마스킹 책임을 확인하는 네이티브 가드(`tools/session_guard.py`, `tools/guards/`)와 로컬 위험 설정(`.job-manager.risk.json`)·타 하네스 매핑 기여 안내 추가.
+- **공개 하네스 자립화·대화 선호 경로(`preferences/`)·감사/열람 표면 분리 (2026-12-06)** — `4dafff4`, `a580965`, `6e84b00`, `f63cfc2`
+  - 전역 스킬스택 암묵 의존 제거, 개인 대화·전달 선호 경로(`preferences/communication.md`) 및 `.githooks/` 유출 차단, 헌법 읽기 계약·투영경 3단 고리, 감사 파일과 사용자 열람 문서의 근거 표기 분리.
+- **목적별 가이드 4종 및 Apache 2.0 라이선스·제3자 고지 (2026-12-06)** — `60acc27`, `814ed15`, `8ad76bf`, `44692de`, `c68726f`, `db40f36`
+  - `LICENSE`(Apache 2.0), `THIRD_PARTY_NOTICES.md`, `guides/` 4파일(`getting-started.md`, `optional-tools.md`, `privacy-and-branches.md`, `architecture-and-skills.md`) 분리 및 `README.md` 경량화.
+- **개인 노하우 팩 작성 스킬 (`build-knowhow-pack`) (2026-12-06)** — `c992794`, `a72736d`
+  - 비공개 취업특강·작성 가이드를 개인 브랜치 전용 2파일 노하우 팩(`career/knowhow/`)으로 가공·적용하는 스킬과 2패스 결합 규약 추가.
+- **로컬 특수 포맷 해독 툴 계층 (`tools/extract_source.py`) (2026-12-03)** — `09590dd`, `50dc459`, `1bef894`, `26b9405`, `67baa6b`, `5b452e3`, `5ba3d9f`
+  - `.hwpx`·`.docx`·`.pptx`·`.zip`·`.mht` 표준 라이브러리 내장 추출과 `.hwp`·`.psd`·`.doc` 선택 외부 CLI 연동, 격리 임시 경로 추출·정리, 보조 메타파일 필터 추가.
+- **초기 커리어 위키 하네스 기반 (`AGENTS.md`/`CLAUDE.md`, 스킬 8종, `.githooks/`) (2026-12-02)** — `11f05df` ~ `9a3f953`
+  - 4계층 단방향 위키 구조(`originals/`·`raw/` → `sources/`·`me/`·`things/` → `synthesis/` → `tailored/`), 핵심 스킬 5종(`career-record-keeper`, `interpret-career-record`, `tailor-application`, `prepare-interview`, `weigh-career-options`) + 독립 사본 3종(`commit-changes`, `career-fresh-review`, `llm-wiki-maintainer`), `check_records.py`, 공개/개인 브랜치 분리 훅(`.githooks/`) 구축.
+
+### 변경 및 정비 (Changed)
+
+- **전역 패치노트 신설 및 제작 문서 경로 정비 (2026-12-07)**
+  - 루트 `CHANGELOG.md` 신설, `README.md` 안내 연결, 헌법(`AGENTS.md`/`CLAUDE.md`) 및 `check_records.py`의 개인 제작 문서 참조 경로를 `docs/specs/`·`docs/backlog/`·`docs/archive/` 체계로 정리.

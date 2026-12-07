@@ -505,7 +505,7 @@ def check_full(root, project):
         if line.startswith('- [') and 'me/' in line and '건' not in line:
             warn.append(f'index.md: 건수가 없는 줄: {line[:40]}')
 
-    for base in ('CLAUDE.md', 'AGENTS.md', '.claude/skills', '.agents/skills', 'docs/concepts', 'tools'):
+    for base in ('CLAUDE.md', 'AGENTS.md', 'CHANGELOG.md', 'guides', '.claude/skills', '.agents/skills', 'docs/specs', 'docs/backlog', 'tools'):
         top = os.path.join(project, base)
         files = [top] if os.path.isfile(top) else [
             os.path.join(a, n) for a, _, b in os.walk(top) if '__pycache__' not in a

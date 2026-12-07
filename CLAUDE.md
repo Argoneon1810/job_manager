@@ -29,8 +29,8 @@ tailored/decisions/                지원처·제안·진로 비교 및 의사�
 | `for-agent/` | **전달 폴더 2 (참고·판단 대기).** 참고용 자료나 위키 반영 여부를 판단해야 하는 파일 | 에이전트가 읽고 처리 여부를 판단한다. 언제든 비워질 수 있으므로 위키의 근거로 인용하지 않는다 |
 | `tools/` | **공용 로컬 포맷 해독·세션 가드·대규모 시장 파이프라인 툴 계층 (1벌, 표준 라이브러리 전용).** `.hwpx`·`.docx`·`.pptx`·`.zip`·`.mht` 내장 추출, `.hwp`·`.psd`·`.doc` 선택 CLI 연동, 세션 시작 개인정보 보호 가드(`tools/session_guard.py`·`tools/guards/`), 대규모 채용시장 0토큰 필터·What-if·Map-Reduce 병합 CLI(`tools/market_pipeline.py`·`tools/market_tools/`) | 커리어 도메인 규칙과 개인정보를 적지 않는다. 해독 산출물은 저장소 밖 OS 임시 경로에만 생성하고 정리한다. 가드 상태 파일은 `<git-common-dir>/job-manager-guards/`에 보관한다 |
 | `legacy/` | 현재 하네스 구조를 세우기 전의 과거 자료 | 규칙이나 근거로 읽지 않으며, 사용자가 요청할 때만 연다 |
-| `docs/concepts/` | 하네스 제작 문서(브리프, 설계, 검토). 제작자의 개인 브랜치에만 존재 | 개인정보와 개인 사정을 적지 않는다 |
-| `docs/drafts/`, `docs/backups/` | 적용 전 초안, 변경 전 백업 사본 | 현행 규칙으로 읽지 않는다 |
+| `docs/specs/`, `docs/backlog/` | 하네스 제작 문서(기초·설계서·리뷰, 체계화 개선 백로그). 제작자의 개인 브랜치에만 존재 | 개인정보와 개인 사정을 적지 않는다 |
+| `docs/archive/` | 종결·폐기된 초기 제작 기록(구 시그널 원장, 초기 재설계 진행표, 초안, 백업, 사건 보고) | 현행 규칙으로 읽지 않으며 이어쓰지 않는다 |
 
 - 역할이 다른 파일은 폴더로 분리하고 저장소 최상위(루트)에 쌓지 않는다(단, 사용자가 직접 편집하는 로컬 전용 고위험 설정 `.job-manager.risk.json`만 예외로 루트에 두며 어느 브랜치에도 커밋·푸시하지 않는다). 모든 문서는 UTF-8 인코딩, LF 줄바꿈으로 저장한다.
 
@@ -50,7 +50,7 @@ tailored/decisions/                지원처·제안·진로 비교 및 의사�
 
 ## 2. 핵심 개념과 원칙
 
-- **data**는 사실이고(사용자 정의), **information**은 특정 회사나 직무를 전제하지 않고 여러 data를 연결해 그 사람을 설명한 글이며(사용자 확정), **comprehension**은 특정 회사의 인재상과 직무에 맞춰 사용자를 재서술한 글이다(사용자 정의). 원문은 `docs/concepts/job-manager/understanding-model.md` §2.1에 있다(제작자의 개인 브랜치에만 존재).
+- **data**는 사실이고(사용자 정의), **information**은 특정 회사나 직무를 전제하지 않고 여러 data를 연결해 그 사람을 설명한 글이며(사용자 확정), **comprehension**은 특정 회사의 인재상과 직무에 맞춰 사용자를 재서술한 글이다(사용자 정의). 원문은 `docs/specs/foundation/understanding-model.md` §2.1에 있다(제작자의 개인 브랜치에만 존재).
 - 자료에 적힌 내용은 검증 전까지 **기재**로 취급한다. 과거의 지원서는 당시 상대에게 맞춰 쓴 comprehension이므로, 읽었다고 해서 바로 data(사실)가 되지 않는다. 항목마다 `점검` 필드를 두며(값: `안 함` / `증빙됨` / `들어맞음`(다른 독립 자료·사실과 교차 확인됨) / `어긋남` / `견줄 것이 없음` / `해당 없음`), **`증빙됨`과 `들어맞음`만 data로 인정한다.** 점검은 미리 일괄 수행하지 않고 실제로 사용할 때 수행하며, `보유 문서 확인 → 기록 간 대조 → 남는 항목만 외부 검색` 순서로 진행한다.
 - 대장(`sources/P`)에 기록한 `작성 티어`가 AI 개입(`AI 보조·본인 작성`·`AI 초안·본인 검토 승인`) 또는 미확인(`모름`)인 비독립 출처와 그 파생 항목(`D`·외부 URL 없는 `W`)은 독립 교차 검증(`증빙됨`·`들어맞음`)의 대조 근거나 `I` 직접 인용 근거로 쓸 수 없다(되먹임 오염 방지).
 - **내부에는 빠짐없이 저장하고, 외부로는 사용자 지시 없이 하나도 내보내지 않는다.** 내부는 `career/`·`preferences/`·`originals/`다(`for-agent/`와 `legacy/`의 내용도 외부로 내보내지 않는다). 외부는 공개 브랜치(`main`)와 하네스 파일(헌법·스킬·README·커밋 메시지), 외부 검색 및 외부 서비스, 원격 저장소, 타사 도구로 실행하는 서브에이전트, 하네스의 전역 기억 폴더(있으면)를 뜻한다. 외부 반출은 사용자의 명시적 지시가 있을 때만 허용한다.
@@ -77,7 +77,7 @@ tailored/decisions/                지원처·제안·진로 비교 및 의사�
 
 - **권위 우선순위:** `프로젝트 헌법(§1~§4.1) > 공개 스킬의 불변 안전장치(작성 잠금·날조 금지·근거 추적·§9 안전·추적성·보안 불변식) > 지원처 전용 things/(지원 방법) > 개인 범용 노하우 팩(career/knowhow/) > 대화·전달 선호(preferences/communication.md) > 공개 스킬의 순수 기본 작성 관행`. 지원처 작성 규격과 내용 구성은 상위 `things/`·`knowhow/`가 우선하며, `preferences/communication.md`는 대화창 보고와 열람 표현 밀도·피할 표현만 조정한다. 충돌 시 상위 규칙이 우선하며 충돌 사실을 알린다.
 
-- 한 스킬이 맡은 일을 다른 스킬로 대신 처리하지 않는다. 스킬 설계 배경은 `docs/concepts/job-manager/wiki-outline.md` 3절과 `application-skill-seed.md`에 있다(제작자의 개인 브랜치에만 존재).
+- 한 스킬이 맡은 일을 다른 스킬로 대신 처리하지 않는다. 스킬 설계 배경은 `docs/specs/foundation/wiki-outline.md` 3절과 `application-skill-seed.md`에 있다(제작자의 개인 브랜치에만 존재).
 - 스킬을 수정할 때는 `.claude/skills/`를 기준으로 고친 뒤, `.agents/skills/`에 동일한 사본으로 동기화한다.
 - 이 저장소만 내려받아도 독립적으로 동작하도록 전역 스킬 사본 3개를 포함한다: `commit-changes`(전체 사본), `career-fresh-review`(전역 `review-changes` 중 무맥락 리뷰 규약만 발췌해 이름 변경), `llm-wiki-maintainer`(전역 `wiki-maintainer`에서 Karpathy 원문 전문만 제외하고 원작자와 원문 URL을 명시해 이름 변경). 전역 원본이 바뀌어도 자동으로 동기화되지 않는다.
 
@@ -86,8 +86,8 @@ tailored/decisions/                지원처·제안·진로 비교 및 의사�
 - 작업을 "완료했다"는 기준은 파일에 기록되었는지, 그리고 다른 세션에서 재현할 수 있는지다. 대화 응답은 파일에 기록한 결과를 사용자가 즉시 이해하도록 설명하는 수단이므로, 중요한 내용을 대화에만 남기지 않는다.
 - 자료는 한꺼번에 몰아 받지 않고 체계적으로 하나씩 받아 처리한다.
 - 임시 승인(temporary approval)은 본승인이 아니다. 전체 구조는 사용자가 인가했으나 **세부 규칙(세칙)은 사용자가 검토하지 않았다.** 세칙을 사용자가 확정한 규칙인 것처럼 말하지 않는다.
-- 하네스 제작 현황은 `docs/concepts/job-manager/progress.md`, 시작 배경은 `concept-brief.md`, 현행 구조 합의안은 `wiki-outline.md`에 있다(모두 `docs/concepts/job-manager/`에 있으며 제작자의 개인 브랜치에만 존재한다. 해당 파일이 없으면 이 헌법과 스킬만으로 작업한다).
-- `docs/concepts/job-manager/understanding-design.md`는 재설계 이전의 기록이므로 현행 규칙으로 읽지 않는다. `docs/concepts/job-manager/reviews/`는 설계서 검토 세션이 읽지 않는다.
+- 전역 변경 이력(패치노트)은 `CHANGELOG.md`에 있다. 제작자의 개인 브랜치 전용 개선 백로그는 `docs/backlog/improvement-backlog.md`, 시작 배경·구조 합의안은 `docs/specs/foundation/`(`concept-brief.md`, `wiki-outline.md`), 기능별 설계서·리뷰는 `docs/specs/{designs,reviews}/`에 있다(개인 브랜치 문서가 없으면 이 헌법과 스킬만으로 작업한다).
+- `docs/archive/`(재설계 이전 `understanding-design.md`, 초기 재설계 `progress.md`, 종결된 초기 시그널 원장, 초안·백업)는 현행 규칙으로 읽지 않으며 이어쓰지 않는다. `docs/specs/reviews/`는 설계서 검토 세션이 읽지 않는다.
 
 ### 4.1 공통 운영 불변식
 
