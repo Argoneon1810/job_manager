@@ -65,6 +65,7 @@ def _run_cli(argv: list[str], env_patch: dict[str, str | None] | None = None) ->
         "JOB_MANAGER_AUTO_HWP": "",
         "JOB_MANAGER_PHOTOCRAFT_CLI": "",
         "JOB_MANAGER_WORDCRAFT_CLI": "",
+        "JOB_MANAGER_PDFCRAFT_CLI": "",
         "JOB_MANAGER_SOFFICE": "",
         "JOB_MANAGER_EXTRACTORS_CONFIG": "",
     }
@@ -1064,7 +1065,7 @@ def parse(path):
         self.assertEqual(code, EXIT_OK)
         data = json.loads(out)
         self.assertEqual(data["warnings"], [])
-        self.assertEqual(len(data["tools"]), 6)
+        self.assertEqual(len(data["tools"]), 7)
         self.assertEqual(data["custom_adapters"], [])
         self.assertEqual(data["custom_config"]["source"], "default")
         self.assertFalse(data["custom_config"]["exists"])
@@ -1815,6 +1816,85 @@ elif sys.argv[1] == "export-pdf":
         lexical_inside = es.REPO_ROOT / "symlink_to_outside.json"
         with mock.patch.object(Path, "resolve", return_value=self._work / "outside.json"):
             self.assertTrue(contracts.is_inside_repo(lexical_inside, es.REPO_ROOT))
+
+    # --- pdfcraft-cli & Windows sandbox temp fallback ---
+
+    def test_pdfcraft_cli_missing_and_stub_text_visual_both(self) -> None:
+        pdf = self._work / "resume.pdf"
+        pdf.write_bytes(b"%PDF-1.4\n")
+
+        with mock.patch("shutil.which", return_value=None), \
+             mock.patch("format_extractors.tool_locator._standard_candidates", return_value=[]):
+            code_miss, out_miss = _run_cli(["extract", str(pdf), "--json"])
+        self.assertEqual(code_miss, EXIT_MISSING_TOOL)
+        miss_data = json.loads(out_miss)
+        self.assertEqual(miss_data["status"], "missing_tool")
+        self.assertEqual(miss_data["missing_tools"], ["pdfcraft-cli"])
+
+        stub = _make_stub(
+            self._work,
+            "pdfcraft_ok",
+            """
+import json, pathlib, sys
+cmd = sys.argv[1]
+if cmd == "info":
+    print(json.dumps({"page_count": 2, "title": "이력서"}))
+elif cmd == "text":
+    print("홍길동 백엔드 엔지니어\\f프로젝트 요약")
+elif cmd == "render":
+    out_idx = sys.argv.index("--out") + 1
+    pathlib.Path(sys.argv[out_idx]).write_bytes(b"\\x89PNG\\r\\n\\x1a\\n")
+else:
+    sys.exit(2)
+""",
+        )
+        c_txt, o_txt = _run_cli(["extract", str(pdf), "--mode", "text", "--json"], {"JOB_MANAGER_PDFCRAFT_CLI": str(stub)})
+        self.assertEqual(c_txt, EXIT_OK)
+        d_txt = json.loads(o_txt)
+        self._track(d_txt)
+        self.assertTrue(any(a["kind"] == "text" for a in d_txt["artifacts"]))
+        txt_path = next(Path(a["path"]) for a in d_txt["artifacts"] if a["kind"] == "text")
+        self.assertIn("홍길동", txt_path.read_text(encoding="utf-8"))
+
+        c_both, o_both = _run_cli(["extract", str(pdf), "--mode", "both", "--json"], {"JOB_MANAGER_PDFCRAFT_CLI": str(stub)})
+        self.assertEqual(c_both, EXIT_OK)
+        d_both = json.loads(o_both)
+        self._track(d_both)
+        imgs = [a for a in d_both["artifacts"] if a["kind"] == "image"]
+        self.assertEqual(len(imgs), 2)
+
+    def test_standard_candidates_detect_pdfcraft_in_artcraft_dir(self) -> None:
+        fake_local = self._work / "LocalAppData"
+        pdf_dir = fake_local / "Programs" / "ArtCraft" / "PdfCraft"
+        pdf_dir.mkdir(parents=True)
+        suffix = ".exe" if os.name == "nt" else ""
+        pdf_bin = pdf_dir / f"pdfcraft-cli{suffix}"
+        pdf_bin.write_text("stub", encoding="utf-8")
+
+        if os.name == "nt":
+            with mock.patch.dict(os.environ, {"LOCALAPPDATA": str(fake_local), "JOB_MANAGER_PDFCRAFT_CLI": ""}, clear=False), \
+                 mock.patch("shutil.which", return_value=None):
+                st = ToolLocator().find("pdfcraft-cli")
+            self.assertTrue(st.available)
+            self.assertEqual(st.source, "standard")
+            self.assertEqual(Path(st.path or "").resolve(), pdf_bin.resolve())
+
+    def test_create_extract_temp_dir_windows_permission_error_fallback(self) -> None:
+        real_write_text = Path.write_text
+        calls = {"n": 0}
+
+        def flaky_write_text(path_obj: Path, data: str, *args: object, **kwargs: object) -> int:
+            if path_obj.name == contracts.TEMP_MARKER and calls["n"] == 0:
+                calls["n"] += 1
+                raise PermissionError(13, "Permission denied", str(path_obj))
+            return real_write_text(path_obj, data, *args, **kwargs)
+
+        with mock.patch("format_extractors.contracts.os.name", "nt"), \
+             mock.patch.object(Path, "write_text", flaky_write_text):
+            td = contracts.create_extract_temp_dir(es.REPO_ROOT)
+        self._created_temps.append(td)
+        self.assertTrue((td / contracts.TEMP_MARKER).is_file())
+        self.assertTrue(td.name.startswith(contracts.TEMP_PREFIX))
 
 
 if __name__ == "__main__":

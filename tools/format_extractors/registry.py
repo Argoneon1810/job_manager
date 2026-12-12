@@ -8,6 +8,7 @@ from .builtin_archive import MhtExtractor, ZipExtractor
 from .builtin_office import BuiltinOfficeExtractor
 from .cli_hwp import CliHwpExtractor
 from .cli_legacy_doc import CliLegacyDocExtractor
+from .cli_pdf import CliPdfExtractor
 from .cli_psd import CliPsdExtractor
 from .contracts import Extractor
 from .custom_cli import CustomCliExtractor
@@ -19,6 +20,7 @@ _MHT = MhtExtractor()
 _HWP = CliHwpExtractor()
 _PSD = CliPsdExtractor()
 _LEGACY_DOC = CliLegacyDocExtractor()
+_PDF = CliPdfExtractor()
 
 ALL_EXTENSIONS: tuple[str, ...] = (
     ".hwpx",
@@ -30,6 +32,7 @@ ALL_EXTENSIONS: tuple[str, ...] = (
     ".mht",
     ".mhtml",
     ".doc",
+    ".pdf",
 )
 
 
@@ -52,6 +55,8 @@ def _builtin_chain(norm_ext: str, mode: str) -> list[Extractor]:
         return [_MHT]
     if norm_ext == ".doc":
         return [_LEGACY_DOC]
+    if norm_ext == ".pdf":
+        return [_PDF]
     return []
 
 

@@ -67,6 +67,13 @@ TOOL_SPECS: dict[str, dict[str, object]] = {
         "install_hint": "https://github.com/storytold/wordcraft/releases 에서 사전 빌드 바이너리/설치기 설치",
         "manual_alternative": "워드 또는 LibreOffice에서 .docx 또는 .pdf로 저장한 뒤 originals/에 등록",
     },
+    "pdfcraft-cli": {
+        "env": "JOB_MANAGER_PDFCRAFT_CLI",
+        "bins": ("pdfcraft-cli",),
+        "formats": [".pdf"],
+        "install_hint": "https://github.com/storytold/pdfcraft/releases 에서 사전 빌드 설치기/바이너리 설치",
+        "manual_alternative": "Claude Code·Antigravity는 내장 PDF 읽기를 바로 사용. 텍스트 전용 로컬 모델은 PDF 뷰어에서 텍스트(.txt/.md)로 내보내 originals/에 등록",
+    },
     "soffice": {
         "env": "JOB_MANAGER_SOFFICE",
         "bins": ("soffice.com", "soffice") if os.name == "nt" else ("soffice",),
@@ -98,13 +105,23 @@ def _standard_candidates(tool_name: str) -> list[Path]:
                     candidates.append(prog_dir / "soffice.exe")
         elif sys.platform == "darwin":
             candidates.append(Path("/Applications/LibreOffice.app/Contents/MacOS/soffice"))
-    elif tool_name in ("photocraft-cli", "wordcraft-cli"):
-        app_dir = "PhotoCraft" if tool_name == "photocraft-cli" else "WordCraft"
+    elif tool_name in ("photocraft-cli", "wordcraft-cli", "pdfcraft-cli"):
+        app_dirs = {
+            "photocraft-cli": "PhotoCraft",
+            "wordcraft-cli": "WordCraft",
+            "pdfcraft-cli": "PdfCraft",
+        }
+        app_dir = app_dirs[tool_name]
         suffix = ".exe" if os.name == "nt" else ""
         if os.name == "nt":
+            local_app = os.environ.get("LOCALAPPDATA")
+            if local_app:
+                candidates.append(Path(local_app) / "Programs" / "ArtCraft" / app_dir / f"{tool_name}{suffix}")
+                candidates.append(Path(local_app) / "ArtCraft" / app_dir / f"{tool_name}{suffix}")
             for env_key in ("PROGRAMFILES", "PROGRAMFILES(X86)"):
                 base = os.environ.get(env_key)
                 if base:
+                    candidates.append(Path(base) / "ArtCraft" / app_dir / f"{tool_name}{suffix}")
                     candidates.append(Path(base) / app_dir / f"{tool_name}{suffix}")
         elif sys.platform == "darwin":
             candidates.append(Path(f"/Applications/{app_dir}.app/Contents/MacOS/{tool_name}"))
