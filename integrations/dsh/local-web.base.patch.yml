@@ -1,0 +1,230 @@
+# Zero-telemetry + 128K-safe base patch template for standalone DeepSeek Harness Web UI (`dsh --profile web`)
+#
+# [VERIFIED SCOPE & FRAGILITY NOTICE — READ BEFORE USE]
+# - Tested ONLY on: DeepSeek Harness `0.2.3-alpha.4` + `Qwen 3.8 Flash Next 120B (IQ3-XXS)`
+#   with 128K context window tuning on Windows.
+# - NOT guaranteed across all open-weight models, quantizations, context sizes (<128K), or OSes.
+# - Updates to `dsh` (plugin IDs, preset schema, or `ctx.web`) can break this patch at any time.
+# - Applies ONLY to `dsh` runs invoked with `--patch`; zero effect on Claude Code, Google
+#   Antigravity, or non-`dsh` git workflows.
+# - Recommended setup: run `python -X utf8 integrations/dsh/prepare_patch.py` to generate a
+#   machine-local copy outside this repository (`~/.config/job-manager/dsh/`).
+
+- id: agent-default-model
+  config:
+    provider: local-llm
+    model: __LOCAL_MODEL_ID__
+
+- id: llm-pi-ai
+  config:
+    providers:
+      local-llm:
+        displayName: __LOCAL_DISPLAY_NAME__
+        api: openai-completions
+        baseURL: __LOCAL_BASE_URL__
+        apiKeyEnv: LOCAL_LLM_API_KEY
+        streamIdleTimeoutMs: 360000
+        compat:
+          supportsStore: false
+          maxTokensField: max_tokens
+        models:
+          - id: __LOCAL_MODEL_ID__
+            name: __LOCAL_MODEL_ID__
+            contextWindow: __CONTEXT_WINDOW__
+            maxTokens: __MAX_TOKENS__
+            input:
+              - text
+
+# --- Privacy / Zero-Telemetry Hardening (Host + Web Client) ---
+- id: otel
+  disabled: true
+
+- id: session-telemetry-otel
+  disabled: true
+
+- id: desktop-product-telemetry
+  disabled: true
+
+- id: product-analytics
+  disabled: true
+
+- id: session-log-deepseek
+  disabled: true
+
+- id: plugin-package-inventory-deepseek
+  disabled: true
+
+- id: deepseek-account
+  disabled: true
+
+- id: deepseek-auth
+  disabled: true
+
+- id: deepseek-llm-api-extensions
+  disabled: true
+
+- id: llm-deepseek
+  disabled: true
+
+- id: llm-deepseek-account
+  disabled: true
+
+- id: command-feedback
+  disabled: true
+
+- id: message-feedback
+  disabled: true
+
+- id: ui-message-feedback
+  disabled: true
+
+- id: action-cards
+  disabled: true
+
+- id: client-ui-action-cards
+  disabled: true
+
+- id: creation-recommendations
+  disabled: true
+
+- id: client-ui-creation-recommendations
+  disabled: true
+
+- id: plugin-recommendations
+  disabled: true
+
+- id: client-ui-plugin-recommendations
+  disabled: true
+
+- id: upstream-skills
+  disabled: true
+
+- id: session-title-llm
+  disabled: true
+
+- id: skill-office
+  disabled: true
+
+- id: office-kit
+  disabled: true
+
+# Disable DeepSeek-hosted web search backends
+- id: web-search-deepseek
+  disabled: true
+
+- id: web-deepseek-api
+  disabled: true
+
+# __OPTIONAL_PUBLIC_SEARCH_BLOCK__
+
+# --- Host Spill Policy (Prevents large job_manager skills from spilling) ---
+- id: spill-policy
+  config:
+    maxInlineTokens: 32000
+
+# --- Permission Presets (keeps user approval intact; NO unattended approval: never preset) ---
+- id: permission
+  config:
+    presets:
+      read-only:
+        sandbox: read-only
+        approval: ask
+      workspace-write:
+        sandbox: workspace-write
+        approval: ask
+      danger-full-access:
+        sandbox: danger-full-access
+        approval: never
+
+# --- Web Agent Preset (`preset-standard`) tuned for >=128K local models + job_manager ---
+- id: preset-standard
+  name: '@deepseek-ai/dsh-agent-preset'
+  config:
+    id: standard
+    order: 1
+    plugins:
+      - id: persona
+        name: '@deepseek-ai/dsh-persona'
+        config:
+          prefix: You are a coding agent powered by the {{model}} model.
+      - id: agent-instructions
+        name: '@deepseek-ai/dsh-agent-instructions'
+        config:
+          maxBytes: 65536
+      - id: time-context
+        name: '@deepseek-ai/dsh-time-context'
+      - id: tool-bash
+        name: '@deepseek-ai/dsh-tool-bash'
+        disabled: !!js process.platform === 'win32'
+      - id: tool-pwsh
+        name: '@deepseek-ai/dsh-tool-pwsh'
+        disabled: !!js process.platform !== 'win32'
+      - id: tool-fs
+        name: '@deepseek-ai/dsh-tool-fs'
+      - id: tool-fs-search
+        name: '@deepseek-ai/dsh-tool-fs-search'
+        config:
+          sampleOverCapGlobResults: false
+      - id: tool-jobs
+        name: '@deepseek-ai/dsh-tool-jobs'
+      - id: skill-filesystem
+        name: '@deepseek-ai/dsh-skill-filesystem'
+        config:
+          agentsHome: __AGENTS_HOME__
+      - id: tool-skill
+        name: '@deepseek-ai/dsh-tool-skill'
+        config:
+          catalogDescriptionMaxLength: 1024
+      - id: compaction
+        name: cordis:group
+        group: true
+        isolate:
+          compaction: true
+          toolResultPruner: true
+        config:
+          - id: compaction-basic
+            name: '@deepseek-ai/dsh-compaction-basic'
+            config:
+              thresholdRatio: 0.85
+              headroomTokens: 12288
+              retainRatio: 0.25
+              maxTokens: 8192
+          - id: command-compact
+            name: '@deepseek-ai/dsh-command-compact'
+          - id: tool-result-pruner
+            name: '@deepseek-ai/dsh-compaction-tool-result-pruner'
+            config:
+              thresholdChars: 52000
+              headChars: 40000
+              tailChars: 8000
+      - id: delegation
+        name: cordis:group
+        group: true
+        isolate:
+          workflowEngine: true
+        config:
+          - id: tool-subagent-control
+            name: '@deepseek-ai/dsh-tool-subagent-control'
+            config:
+              interrupt: false
+          - id: tool-subagent
+            name: '@deepseek-ai/dsh-tool-subagent'
+            config:
+              provider: spawn
+              toolName: subagent
+              modelSelection: true
+              modelDiscovery: true
+      - id: tool-ask-user
+        name: '@deepseek-ai/dsh-tool-ask-user'
+      - id: tool-todo
+        name: '@deepseek-ai/dsh-tool-todo'
+        config:
+          allowParallelInProgress: true
+      - id: tool-web
+        name: '@deepseek-ai/dsh-tool-web'
+        config:
+          search: __ENABLE_WEB_SEARCH__
+          fetch: true
+          searchTimeoutMs: 60000
+      - id: present
+        name: '@deepseek-ai/dsh-tool-present'
