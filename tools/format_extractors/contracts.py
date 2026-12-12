@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from dataclasses import asdict, dataclass, field
 import os
+import secrets
 import shutil
 import signal
 import stat
@@ -169,7 +170,24 @@ def create_extract_temp_dir(repo_root: Path) -> Path:
     """저장소 밖 OS 임시 폴더에 마커 파일이 포함된 추출용 디렉터리를 생성한다."""
     temp_root = validated_temp_root(repo_root)
     temp_dir = Path(tempfile.mkdtemp(prefix=TEMP_PREFIX, dir=str(temp_root)))
-    (temp_dir / TEMP_MARKER).write_text("job_manager_extract_temp\n", encoding="utf-8")
+    try:
+        (temp_dir / TEMP_MARKER).write_text("job_manager_extract_temp\n", encoding="utf-8")
+    except PermissionError:
+        if os.name != "nt":
+            raise
+        # CPython 3.13+ Windows mkdtemp(0o700) strips inherited ACLs (e.g. sandbox tempWriteSid).
+        shutil.rmtree(temp_dir, ignore_errors=True)
+        for _ in range(16):
+            candidate = temp_root / f"{TEMP_PREFIX}{secrets.token_hex(6)}"
+            try:
+                os.mkdir(candidate)
+                temp_dir = candidate
+                break
+            except FileExistsError:
+                continue
+        else:
+            raise
+        (temp_dir / TEMP_MARKER).write_text("job_manager_extract_temp\n", encoding="utf-8")
     return temp_dir
 
 
