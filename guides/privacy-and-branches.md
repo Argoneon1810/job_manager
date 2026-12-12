@@ -1,6 +1,6 @@
 # 개인 기록 보관·브랜치·유출 방지 (`guides/privacy-and-branches.md`)
 
-> [← 대문 (`README.md`)](../README.md) · [처음 설정](getting-started.md) · [포맷과 선택 도구](optional-tools.md) · [구조와 스킬](architecture-and-skills.md)
+> [← 대문 (`README.md`)](../README.md) · [처음 설정](getting-started.md) · [포맷과 선택 도구](optional-tools.md) · [구조와 스킬](architecture-and-skills.md) · [로컬 모델·dsh (실험)](local-dsh.md)
 
 이 저장소는 공개할 수 있는 하네스 본체와 개인 커리어 기록을 **브랜치와 git 훅**으로 분리해 관리합니다. 이 문서는 어떤 파일이 어디에 저장되고, 실수로 외부에 새는 일을 어떻게 막는지 설명합니다.
 
@@ -10,7 +10,7 @@
 
 | 구분 | 포함되는 파일 | 원격 푸시 | 비고 |
 |---|---|---|---|
-| `main` (공유용 브랜치) | 하네스 본체(`AGENTS.md`, `CLAUDE.md`, `.claude/skills/`, `.agents/skills/`, `tools/`, `guides/`, `.githooks/`, `README.md`, `LICENSE`, `THIRD_PARTY_NOTICES.md`, 빈 폴더 `.gitkeep`) | 가능 | 개인 기록·대화 선호 없음 |
+| `main` (공유용 브랜치) | 하네스 본체(`AGENTS.md`, `CLAUDE.md`, `.claude/skills/`, `.agents/skills/`, `.dsh/skills/`, `integrations/dsh/`, `tools/`, `guides/`, `.githooks/`, `README.md`, `LICENSE`, `THIRD_PARTY_NOTICES.md`, 빈 폴더 `.gitkeep`) | 가능 | 개인 기록·대화 선호 없음 |
 | `personal/<이름>` (개인 브랜치) | `main` 내용 + 개인 커리어 위키(`career/`, 개인 노하우 팩 `career/knowhow/` 포함) + 대화·전달 선호(`preferences/communication.md`) | **git 훅이 차단** | 로컬 전용. 원격 어디에도 푸시하지 않음 |
 | 커밋 제외 폴더 (로컬 디스크 전용) | `originals/`, `for-agent/`, `legacy/` | `.gitignore` 무시 · 공개 브랜치 커밋 및 모든 원격 푸시 훅 차단 | `personal/*`에서 `git add -f` 강제 커밋은 훅이 막지 않으므로 강제 추가하지 말 것. 원격에 올라가지 않으니 **원본 백업은 직접 관리** |
 
@@ -78,6 +78,7 @@
 |---|---|---|
 | **Claude Code** | `.claude/settings.json` | 세션 시작 시 1줄 배너 표시 → 1턴 입력을 모델 호출 전 `block`으로 **완전 폐기**하며 고지문 출력 → 취소어(`취소`, `cancel` 등)·공백이 아닌 2턴 새 입력부터 가드 해제(`ack`) 후 같은 세션에서 정상 진행 |
 | **Google Antigravity** | `.agents/hooks.json` | 세션 시작 배너(`metadata.user_markdown`, 0토큰; 단 CLI 등 일부 환경에서는 첫 입력 전에 보이지 않을 수 있음) → **1턴에 파일 첨부 없이 순수 확인어**(`확인`, `확인했습니다`, `동의`, `ack`, `ok` 등)만 보내면 즉시 `ack` 발급 후 개시. 일반 1턴 입력은 모델 전송 없이 즉시 `terminate`하고 해당 세션을 영구 봉인(`tainted`)하므로 새 세션을 열어 `확인`으로 시작 |
+| **DeepSeek Harness (`dsh`, 실험)** | 자동 가드 훅 미지원 | 텔레메트리를 끈 로컬 LLM 전용 전제로 운영(자동 차단 훅 부재; 외부 클라우드 LLM 연결 시 자동 차단 불가 — 상세 경계 및 격리 `DSH_HOME` 설정은 [로컬 모델·dsh 가이드](local-dsh.md) 참고) |
 
 - **두 하네스의 동작이 다른 이유(플랫폼 훅 규격 차이)**: Claude Code는 `UserPromptSubmit` `block` 시 1턴 입력을 2턴 문맥에서 완전히 폐기하므로 같은 세션에서 2턴을 이어가도 안전합니다. 반면 Google Antigravity는 `PreInvocation` `terminate`로 1턴 전송을 막더라도 그 입력이 세션 대화 기록에 그대로 남아, 같은 세션에서 2턴을 진행하면 차단했던 1턴 내용이 LLM으로 함께 전송되어 버립니다. 실수로 1턴에 민감 정보를 붙여 넣은 뒤 2턴에서 유출되는 사고를 막기 위해 Antigravity에서는 순수 확인어 1턴 개시와 일반 1턴 영구 봉인을 사용합니다.
 - **기존에 열어 둔 세션에 훅이 뒤늦게 적용되는 경우**: `git pull`·`git merge` 등으로 훅이 도입·갱신되기 전에 이미 열어 둔 세션에는 `ack` 상태 파일이 없으므로, 세션 시작이 아니더라도 다음 일반 입력 시 1회 차단(Claude Code는 1턴 폐기 후 2턴 진행, Antigravity는 기존 세션 봉인 후 새 세션 개시)이 동작합니다.

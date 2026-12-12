@@ -1,6 +1,6 @@
 # 처음 설정과 첫 자료 적재 (`guides/getting-started.md`)
 
-> [← 대문 (`README.md`)](../README.md) · [포맷과 선택 도구](optional-tools.md) · [개인 기록·브랜치 보안](privacy-and-branches.md) · [구조와 스킬](architecture-and-skills.md)
+> [← 대문 (`README.md`)](../README.md) · [포맷과 선택 도구](optional-tools.md) · [개인 기록·브랜치 보안](privacy-and-branches.md) · [구조와 스킬](architecture-and-skills.md) · [로컬 모델·dsh (실험)](local-dsh.md)
 
 이 문서는 저장소를 처음 내려받은 뒤 첫 자료를 기록하고, 내 대화·열람 선호를 맞추기까지의 실행 순서를 안내합니다.
 

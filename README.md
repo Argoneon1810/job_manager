@@ -10,7 +10,7 @@
 
 ## 빠른 시작 (3단계)
 
-필요한 도구: **에이전트**(지원: **Claude Code**, **Google Antigravity**), **git**(Windows는 Git Bash 포함), **Python 3**. 별도 전역 스킬이나 추가 설정 없이 이 저장소만으로 단독 동작합니다.
+필요한 도구: **에이전트**(공식 지원: **Claude Code**, **Google Antigravity** / 실험 지원: **DeepSeek Harness 로컬 모델**, [별도 가이드](guides/local-dsh.md)), **git**(Windows는 Git Bash 포함), **Python 3**. 별도 전역 스킬이나 추가 설정 없이 이 저장소만으로 단독 동작합니다.
 - 다른 에이전틱 코딩 하네스에서는 헌법(`AGENTS.md`)·스킬(`.agents/skills/`)만으로는 이 저장소의 개인정보 보호 가드 훅이 동작하지 않습니다. 타 하네스에서 사용하려면 해당 하네스의 네이티브 훅 이벤트·입출력 규격에 이 저장소의 훅(`tools/session_guard.py`, `tools/guards/adapters.py`)을 정확히 매핑하는 선행 준비가 필요하며, 매핑을 확인하신 분은 이슈나 PR로 기여해 주시면 감사하겠습니다.
 
 1. 이 저장소를 복제(clone)하거나 포크(fork)합니다.
@@ -36,6 +36,7 @@
 | 내 이력서·대화 선호가 GitHub에 실수로 올라가지 않는지 확인하고 싶다 | [개인 기록 보관·브랜치·유출 방지](guides/privacy-and-branches.md) |
 | 위키 계층, 감사/열람 표면 분리, 스킬 9종의 역할과 한계가 궁금하다 | [구조와 스킬](guides/architecture-and-skills.md) |
 | 버전·날짜별로 무엇이 추가·변경되었는지 보고 싶다 | [변경 이력 (패치노트)](CHANGELOG.md) |
+| 이력서를 클라우드로 보내지 않고 내 PC 로컬 모델로 쓰고 싶다 (실험 · 고급) | [로컬 모델로 쓰기 — DeepSeek Harness 가이드 (실험)](guides/local-dsh.md) |
 
 ---
 

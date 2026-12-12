@@ -1,6 +1,6 @@
 # 구조와 스킬 (`guides/architecture-and-skills.md`)
 
-> [← 대문 (`README.md`)](../README.md) · [처음 설정](getting-started.md) · [포맷과 선택 도구](optional-tools.md) · [개인 기록·브랜치 보안](privacy-and-branches.md)
+> [← 대문 (`README.md`)](../README.md) · [처음 설정](getting-started.md) · [포맷과 선택 도구](optional-tools.md) · [개인 기록·브랜치 보안](privacy-and-branches.md) · [로컬 모델·dsh (실험)](local-dsh.md)
 
 이 문서는 `job_manager`가 커리어 기록을 다루는 계층 구조, 감사 층과 사용자 열람 표면의 분리 방식, 그리고 9개 프로젝트 스킬의 역할을 설명합니다. 세부 규칙(프로젝트 헌법)은 저장소 루트의 [`AGENTS.md`](../AGENTS.md)(=`CLAUDE.md`)에 있습니다.
 
@@ -70,7 +70,7 @@ flowchart TD
 | 자립 사본 | `career-fresh-review` | ②·③·⑤의 1회차 무맥락 검증(말마디 대조 `claim-tracer.md` · 사람 설명 독자 오독 `reader-check.md` · 렌즈 B 외부 독자 `external-reader.md` · 대규모 후보 비교 레드팀 `market-redteam.md`) 규약 | — |
 | 자립 사본 | `llm-wiki-maintainer` | Karpathy "LLM Wiki" 패턴의 일반 운영 절차(원문 링크 분리) | — |
 
-- **두 벌 동기화 및 지원 범위**: Claude Code(`.claude/skills/`)와 개방형 규약 경로(`.agents/skills/`)에 동일한 사본을 유지합니다. 스킬을 고칠 때는 `.claude/skills/`를 기준으로 수정한 뒤 `.agents/skills/`와 일치시킵니다. 헌법·스킬 파일 규약 자체는 개방형이지만, 이 하네스의 세션 시작 개인정보 보호·자가 보호 훅은 하네스별 훅 이벤트·페이로드·1턴 차단 방식에 강하게 의존하므로 **현재 지원 범위는 Claude Code와 Google Antigravity 2종**입니다. 다른 에이전틱 코딩 하네스에서 사용하려면 해당 하네스의 네이티브 훅에 이 저장소의 3종 이벤트(`session-start`·`prompt`·`pre-tool`)와 어댑터(`tools/guards/adapters.py`)를 정확히 매핑하는 준비가 필요하며, 매핑을 확인하신 분의 이슈·PR 기여를 환영합니다.
+- **두 벌 동기화 및 지원 범위**: Claude Code(`.claude/skills/`)와 개방형 규약 경로(`.agents/skills/`)에 동일한 사본을 유지합니다. 스킬을 고칠 때는 `.claude/skills/`를 기준으로 수정한 뒤 `.agents/skills/`와 일치시킵니다. 세션 시작 개인정보 보호·자가 보호 훅이 검증된 **공식 지원 범위는 Claude Code와 Google Antigravity 2종**이며, 로컬 모델 전용 **실험 연동**으로 순정 DeepSeek Harness 전용 적응 스킬(`.dsh/skills/dsh-job-manager-adapter/`)과 격리 패치 자산(`integrations/dsh/`)을 별도 제공합니다(비-`dsh` 환경 무영향, 상세: [로컬 모델·dsh 가이드](local-dsh.md)). 다른 에이전틱 코딩 하네스의 네이티브 훅 매핑 기여도 환영합니다.
 - **단독 동작 · 전역 환경 병행**: 별도 전역 웹 검색·작업 관리 스킬이 없어도 프로젝트 헌법 `### 4.1` 공통 4대 안전선과 각 스킬의 탐색 상한만으로 자립 동작합니다. 사용자의 전역 스킬이나 전역 헌법이 함께 있는 환경에서는 충돌 없이 병행하며, 규칙이 부딪히면 더 엄격한 안전 규칙을 적용하고 알립니다.
 - **공용 도구 및 세션 가드 계층 (`tools/`, `.claude/settings.json`, `.agents/hooks.json`)**: `tools/extract_source.py` + `tools/format_extractors/`가 특수 문서 포맷 해독을, `tools/session_guard.py` + `tools/guards/`(`contracts`, `config`, `state`, `path_guard`, `policy`, `adapters`)가 Claude Code(`.claude/settings.json`)·Google Antigravity(`.agents/hooks.json`)의 세션 시작 개인정보 보호 가드와 로컬 고위험 설정(`.job-manager.risk.json`)·훅 코드 자가 보호를, `tools/market_pipeline.py` + `tools/market_tools/`(`contracts`, `entity_store`, `filter_engine`, `map_reduce`, 데이터 프리셋 `scales_preset.json`·`key_aliases.json`)가 대규모 채용시장 0토큰 2패스 필터·범용 What-if·1D/2D 배치 슬라이스·Map 응답 검증 병합·승격 초안 번들 내보내기를 맡습니다(전부 Python 3 표준 라이브러리 전용).
 - **권위 우선순위 (6단계 단일 사슬)**: `프로젝트 헌법(§1~§4.1) > 공개 스킬 불변 안전장치 > 지원처 전용 things/(지원 방법) > 개인 범용 노하우 팩(career/knowhow/) > 대화·전달 선호(preferences/communication.md) > 공개 스킬의 순수 기본 작성 관행`.

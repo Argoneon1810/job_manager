@@ -136,16 +136,17 @@ SOFTWARE.
 
 ## 4. 동봉하지 않는 선택 외부 도구 (Optional External Tools)
 
-이 저장소는 아래 6개 외부 도구의 소스 코드·바이너리·패키지를 **동봉·재배포·자동 설치하지 않습니다**. 사용자가 자기 기기에 별도로 설치한 경우에만 `tools/extract_source.py`가 서브프로세스(또는 격리 Python 자식 프로세스)로 선택 호출하며, 미설치 환경에서는 오류 없이 수동 변환 대안을 안내합니다. 사용자가 직접 설치 여부를 판단할 수 있도록 각 도구의 출처와 확인일(`2026-12-06`) 기준 라이선스를 안내합니다.
+이 저장소는 아래 7개 외부 도구의 소스 코드·바이너리·패키지를 **동봉·재배포·자동 설치하지 않습니다**. 사용자가 자기 기기에 별도로 설치한 경우에만 `tools/extract_source.py`가 서브프로세스(또는 격리 Python 자식 프로세스)로 선택 호출하며, 미설치 환경에서는 오류 없이 수동 변환 대안을 안내합니다. 사용자가 직접 설치 여부를 판단할 수 있도록 각 도구의 출처와 확인일 기준 라이선스를 안내합니다.
 
-| 도구 | 지원 포맷 | 출처 | 라이선스 (`2026-12-06` 확인) | 비고 |
+| 도구 | 지원 포맷 | 출처 | 라이선스 | 비고 |
 |---|---|---|---|---|
-| `rhwp` | `.hwp`, `.hwpx` | https://github.com/edwardkim/rhwp | MIT License | Rust CLI. PDF 출력 시 `--features native-skia` 빌드 필요 |
-| `rhwp-python` | `.hwp`, `.hwpx` | https://github.com/DanMeon/rhwp-python (PyPI: https://pypi.org/project/rhwp-python/) | MIT License | `edwardkim/rhwp` 기반 **비공식 커뮤니티 PyO3 바인딩** (Rust 미설치 환경용 선택 패키지) |
-| `auto-hwp` | `.hwp`, `.hwpx` | https://github.com/kwakseongjae/auto-hwp | Apache License 2.0 | Rust CLI. 동봉 폰트 등 개별 구성요소 라이선스는 해당 저장소 고지 참조 |
-| `photocraft-cli` | `.psd` | https://github.com/storytold/photocraft | MIT OR Apache License 2.0 | 사전 빌드 CLI 바이너리 |
-| `wordcraft-cli` | `.doc` | https://github.com/storytold/wordcraft | MIT OR Apache License 2.0 | 사전 빌드 CLI 바이너리 |
-| `soffice` (LibreOffice) | `.doc` | https://www.libreoffice.org/ | MPL-2.0 (일부 제3자 컴포넌트 별도 라이선스) | 범용 오피스 스위트 |
+| `rhwp` | `.hwp`, `.hwpx` | https://github.com/edwardkim/rhwp | MIT License (`2026-12-06` 확인) | Rust CLI. PDF 출력 시 `--features native-skia` 빌드 필요 |
+| `rhwp-python` | `.hwp`, `.hwpx` | https://github.com/DanMeon/rhwp-python (PyPI: https://pypi.org/project/rhwp-python/) | MIT License (`2026-12-06` 확인) | `edwardkim/rhwp` 기반 **비공식 커뮤니티 PyO3 바인딩** (Rust 미설치 환경용 선택 패키지) |
+| `auto-hwp` | `.hwp`, `.hwpx` | https://github.com/kwakseongjae/auto-hwp | Apache License 2.0 (`2026-12-06` 확인) | Rust CLI. 동봉 폰트 등 개별 구성요소 라이선스는 해당 저장소 고지 참조 |
+| `photocraft-cli` | `.psd` | https://github.com/storytold/photocraft | MIT OR Apache License 2.0 (`2026-12-06` 확인) | 사전 빌드 CLI 바이너리 |
+| `wordcraft-cli` | `.doc` | https://github.com/storytold/wordcraft | MIT OR Apache License 2.0 (`2026-12-06` · `2026-12-12` 확인) | 사전 빌드 CLI 바이너리 |
+| `pdfcraft-cli` | `.pdf` | https://github.com/storytold/pdfcraft | MIT OR Apache License 2.0 (`2026-12-12` 확인) | 사전 빌드 CLI 바이너리(`v0.23.2` 기준, 무계정·무텔레메트리). 텍스트 중심 로컬 모델(`dsh` 등)에서 `.pdf` 텍스트·PNG 추출용 선택 도구 |
+| `soffice` (LibreOffice) | `.doc` | https://www.libreoffice.org/ | MPL-2.0 (`2026-12-06` 확인, 일부 제3자 컴포넌트 별도 라이선스) | 범용 오피스 스위트 |
 
 ---
 
@@ -157,3 +158,4 @@ SOFTWARE.
 |---|---|---|---|---|
 | **Python 3 및 표준 라이브러리** | `tools/extract_source.py`, `check_records.py`, `check_commit_msg.py` 실행 (`zipfile`, `xml`, `email`, `html`, `hashlib`, `json`, `subprocess`, `tempfile` 등 표준 모듈) | 미동봉 (사용자 기기 설치본 실행) | **PSF License Version 2** (Python Software Foundation License) 및 표준 라이브러리 내부 제3자 구성요소 라이선스(배포판 구성에 따라 `zlib`, `expat`, `OpenSSL`, `SQLite` 등 개별 라이선스 적용) | https://docs.python.org/3/license.html (및 사용자 기기 Python 설치 경로의 `LICENSE.txt`) |
 | **Git** | 개인·공유 브랜치 관리 및 `.githooks/` 실행 | 미동봉 (사용자 기기 설치본 실행) | **GNU General Public License v2.0** (GPL-2.0) | https://git-scm.com/ |
+| **DeepSeek Harness (`dsh`, 선택 실험 런타임)** | `integrations/dsh/` 로컬 모델 실험 연동 실행 | 미동봉 (사용자 기기 설치본 실행) | 사용자 설치본의 해당 버전 라이선스 적용 (실험 검증 기준 `0.2.3-alpha.4`) | 사용자 로컬 설치본 참조 |
