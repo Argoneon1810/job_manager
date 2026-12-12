@@ -7,14 +7,20 @@
 
 ## [Unreleased]
 
+---
+
+## [v0.2.0] - 2026-12-12
+
+순정 DeepSeek Harness (`dsh 0.2.3-alpha.4`) 로컬 모델 실험 연동, `.pdf` 선택 외부 도구 어댑터(`pdfcraft-cli`), Windows 제한 토큰 샌드박스 임시 폴더 호환성 수정을 포함합니다. 비-`dsh` 본체 환경(`AGENTS.md`·`CLAUDE.md`·`.claude/`·`.agents/`·`.githooks/`)에는 영향을 주지 않습니다.
+
 ### 추가 (Added)
-- **순정 DeepSeek Harness (`dsh 0.2.3-alpha.4`) 로컬 모델 실험 연동 및 사용자 가이드 (2026-12-12)**
+- **순정 DeepSeek Harness (`dsh 0.2.3-alpha.4`) 로컬 모델 실험 연동 및 사용자 가이드 (2026-12-12)** — `13a3d8a`, `eb17063`
   - `dsh` 전용 적응 스킬(`.dsh/skills/dsh-job-manager-adapter/SKILL.md`), 기본 오프라인 안전 패치 템플릿(`integrations/dsh/local-web.base.patch.yml`), 선택 Opt-In 무계정 공개 검색 플러그인(`integrations/dsh/local-public-search.mjs`, 분당 6회·세션당 15회 상한), 로컬 패치 생성·진단 도우미(`integrations/dsh/prepare_patch.py`, 격리 `DSH_HOME`·빈 `agentsHome`·외부 URL 차단·128K 하한 검사), 사용자 가이드(`guides/local-dsh.md`) 추가. 비-`dsh` 환경(`AGENTS.md`·`.claude/`·`.agents/`·`.githooks/`) 무변경.
-- **`.pdf` 선택 외부 도구 어댑터(`pdfcraft-cli`) 추가 (2026-12-12)**
+- **`.pdf` 선택 외부 도구 어댑터(`pdfcraft-cli`) 추가 (2026-12-12)** — `cc7c9ba`, `eb17063`
   - `tools/format_extractors/cli_pdf.py` 추가 및 `tool_locator.py`·`registry.py`·`guides/optional-tools.md`·`THIRD_PARTY_NOTICES.md` 반영(`pdfcraft-cli` `info`/`text`/`render`, 미설치 시 설치·수동 변환 대안 안내).
 
 ### 수정 (Fixed)
-- **Windows 제한 토큰 샌드박스 임시 폴더 DACL 호환성 수정 (2026-12-12)**
+- **Windows 제한 토큰 샌드박스 임시 폴더 DACL 호환성 수정 (2026-12-12)** — `978632d`
   - `tools/format_extractors/contracts.py`의 `create_extract_temp_dir`에 Windows `PermissionError` 한정 상속 DACL 폴백(`os.mkdir`) 추가(Python 3.13+ `tempfile.mkdtemp()` `mode=0o700`이 Windows `workspace-write` 샌드박스의 `tempWriteSid`를 제거해 `.docx`·`.hwpx`·`.pptx`·`.zip`·`.mht` 추출이 실패하던 문제 해결).
 
 ---
