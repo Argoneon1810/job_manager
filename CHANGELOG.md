@@ -7,6 +7,16 @@
 
 ## [Unreleased]
 
+### 추가 (Added)
+- **기록 글의 다른 문자 섞임 검사 (2026-12-13)**
+  - `career-record-keeper/scripts/script_mix.py` 추가, `check_records.py` 검사 항목 11로 연동(경고). 한자·가나, 라틴 확장·키릴 문자, `U+FFFD`, 한글에 붙은 전부 소문자인 영어 낱말을 `파일:줄`과 조각으로 알린다. `career/raw/` 원문에 그대로 있는 조각은 건너뛴다.
+- **건네받은 외부 파일 바이트 복사 도구 (2026-12-13)**
+  - `career-record-keeper/scripts/copy_handoff.py` 추가. 바이트 복사·덮어쓰기 거부·양쪽 SHA-256 대조, 불일치 시 새 사본만 삭제, `originals/`는 자료 이름 하위 폴더 필수, 대장 지문 줄 출력.
+
+### 변경 (Changed)
+- **`career-record-keeper` §12·§16, `dsh-job-manager-adapter` §3.1·§5·§6 (2026-12-13)**
+  - 외부 파일 복사를 `copy_handoff.py`로 바꾸고 읽어서 다시 쓰는 복사를 금지. 섞임을 고칠 때 파일 전체를 다시 쓰지 않고 경고에 찍힌 조각만 `edit`로 고친 뒤 재검사하도록 바꿈(적응 스킬의 "같은 파일 재편집 최대 2회" 규칙 대체).
+
 ---
 
 ## [v0.2.0] - 2026-12-12
