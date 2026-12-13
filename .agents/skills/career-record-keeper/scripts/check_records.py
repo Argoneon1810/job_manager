@@ -12,6 +12,8 @@ import os
 import re
 import sys
 
+import script_mix
+
 LINES = {
     'P': '자료 자리 원문 받은_날 누가 누구에게 왜 만든_때 상태 적은_데까지 못_읽은_것',
     'D': '사실 일 종류 때 출처 시선 확인 어긋남 고침 점검',
@@ -492,6 +494,17 @@ def check_full(root, project):
     te, tw, tier_meta = check_authorship_tier(seen, baseline, non_indep)
     se = check_submitted_snapshots(text, seen)
     err, warn = err + te + se, warn + tw
+
+    raw_top = os.path.join(root, 'raw')
+    raw_parts = []
+    for a, _, fs in os.walk(raw_top):
+        for n in sorted(fs):
+            if n.endswith(('.md', '.txt', '.json', '.csv', '.tsv')):
+                with open(os.path.join(a, n), encoding='utf-8', errors='replace') as f:
+                    raw_parts.append(f.read())
+    raw_text = '\n'.join(raw_parts)
+    mix_scope = {rel: (_submitted_header_slice(t)[0] if _is_submitted(rel) else t) for rel, t in text.items()}
+    warn += script_mix.warnings(mix_scope, raw_text)
 
     for line in text.get('index.md', '').split('\n'):
         for path, rest in re.findall(r'\]\(((?:me|things)/[^)]+\.md)\)([^\[]*)', line):
