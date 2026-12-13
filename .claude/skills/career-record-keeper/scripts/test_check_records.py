@@ -148,7 +148,11 @@ class T(unittest.TestCase):
         self.warn('처리하지 않음: originals/새 것/a.txt', {}, {'originals/새 것/a.txt': '가'})
 
     def test_original_changed(self):
-        self.err('원본이 바뀜', self.filed('가'), {'originals/x y.txt': '나'})
+        # 원본이 바뀌었는지 대장에 잘못 옮겨 적었는지 가를 수 없으므로 두 지문을 함께 보인다.
+        e, _ = self.run_on(self.filed('가'), {'originals/x y.txt': '나'})
+        self.assertIn('대장의 지문과 파일의 지문이 다름', e)
+        self.assertIn(hashlib.sha256('가'.encode()).hexdigest(), e)
+        self.assertIn(hashlib.sha256('나'.encode()).hexdigest(), e)
 
     def test_original_gone(self):
         self.warn('원본이 사라짐', self.filed('가'))
@@ -223,7 +227,7 @@ class T(unittest.TestCase):
     def test_registered_ignored_file_still_checked(self):
         path = 'originals/vault/.obsidian/app.json'
         self.ok(self.filed('원본', path), {path: '원본'})
-        self.err('원본이 바뀜', self.filed('원본', path), {path: '변경'})
+        self.err('대장의 지문과 파일의 지문이 다름', self.filed('원본', path), {path: '변경'})
 
     def test_fingerprint_skips_ignored_files(self):
         with tempfile.TemporaryDirectory() as top:

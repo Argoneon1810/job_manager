@@ -144,8 +144,12 @@ def check_originals(project, text, seen):
             full = os.path.join(project, path)
             if not os.path.exists(full):
                 warn.append(f'{rel}: 원본이 사라짐: {path}')
-            elif fingerprint(full) != mark:
-                err.append(f'{rel}: 원본이 바뀜: {path}')
+            else:
+                actual = fingerprint(full)
+                if actual != mark:
+                    # 원본이 바뀐 것인지 대장에 잘못 옮겨 적은 것인지 이 스크립트는 가를 수 없다. 두 값을 함께 보인다.
+                    err.append(f'{rel}: 대장의 지문과 파일의 지문이 다름(원본이 바뀌었거나 대장에 잘못 옮겨 적었을 수 있음): '
+                               f'{path} (대장 {mark}, 파일 {actual})')
     found, ignored = scan_originals(project)
     for path in found:
         if path not in listed:
