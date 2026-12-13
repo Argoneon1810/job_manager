@@ -14,6 +14,9 @@
   - `career-record-keeper/scripts/copy_handoff.py` 추가. 바이트 복사·덮어쓰기 거부·양쪽 SHA-256 대조, 불일치 시 새 사본만 삭제, `originals/`는 자료 이름 하위 폴더 필수, 대장 지문 줄 출력.
 
 ### 변경 (Changed)
+- **Strata 앱(`Qwen 4 35B A3B`) 실측 검증 등재 및 품질·언어 혼입 고지 보강 (2026-12-14)**
+  - `dsh-job-manager-adapter/SKILL.md`, `guides/local-dsh.md`, `README.md`의 실측 검증 범위에 Strata 앱(내장 `DSH 0.2.1-alpha.3`, `Manual` 모드 + `Qwen 4 35B A3B GSQ-RCO-IQ2_S`, Windows, 언어 혼입 보정 미적용 순정) 조합과 Strata 경로 안내를 추가.
+  - 순정 `dsh`와 Strata 앱 공통 고지에 "동작 확인이 출력·판단 품질을 보장하지 않음"과 타 로컬 하네스 비배제 원칙을 명시하고, 모델 측 언어 혼입 보정(`Ko Gate`·`multilingual fix LoRA` 등) 별도 적용 권장 및 하네스 측 검사·부분 편집 대응 취지를 안내.
 - **`career-record-keeper` §12·§16, `dsh-job-manager-adapter` §3.1·§5·§6 (2026-12-13)**
   - 외부 파일 복사를 `copy_handoff.py`로 바꾸고 읽어서 다시 쓰는 복사를 금지. 섞임을 고칠 때 파일 전체를 다시 쓰지 않고 경고에 찍힌 조각만 `edit`로 고친 뒤 재검사하도록 바꿈(적응 스킬의 "같은 파일 재편집 최대 2회" 규칙 대체).
 - **`check_records.py` 원본 지문 불일치 문구 (2026-12-13)**

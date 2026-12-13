@@ -1,6 +1,6 @@
 ---
 name: dsh-job-manager-adapter
-description: "DeepSeek Harness(순정 dsh) 위에서 로컬 모델로 job_manager 커리어 위키를 실행할 때 도구·훅·PDF 해독·서브에이전트·개인정보 경계·128K 컨텍스트 규율을 번역·강제하는 dsh 전용 적응 스킬이다. dsh에서 이 프로젝트(job_manager) 세션을 시작하거나 커리어 기록 적재·사람 설명 작성·지원서 맞춤·면접 준비·후보 비교 작업을 수행하기 직전에 담당 도메인 스킬과 함께 가장 먼저 스스로 읽는다. (Korean triggers: 로컬 모델, 딥시크 하네스, dsh, 하네스 적응, 커리어 작업 시작)"
+description: "DeepSeek Harness(순정 dsh) 및 Strata 앱(내장 dsh 계열) 위에서 로컬 모델로 job_manager 커리어 위키를 실행할 때 도구·훅·PDF 해독·서브에이전트·개인정보 경계·128K 컨텍스트 규율을 번역·강제하는 dsh 계열 전용 적응 스킬이다. dsh나 Strata 앱에서 이 프로젝트(job_manager) 세션을 시작하거나 커리어 기록 적재·사람 설명 작성·지원서 맞춤·면접 준비·후보 비교 작업을 수행하기 직전에 담당 도메인 스킬과 함께 가장 먼저 스스로 읽는다. (Korean triggers: 로컬 모델, 딥시크 하네스, dsh, Strata, 하네스 적응, 커리어 작업 시작)"
 ---
 
 # DeepSeek Harness × job_manager 적응 규칙 (`dsh-job-manager-adapter`)
@@ -8,10 +8,13 @@ description: "DeepSeek Harness(순정 dsh) 위에서 로컬 모델로 job_manage
 > **이 스킬은 `job_manager` 프로젝트 헌법(`AGENTS.md`)과 도메인 스킬을 대체하지 않는다.**
 > 권위 순서는 `프로젝트 헌법(AGENTS.md) > 공개 도메인 스킬 > 이 적응 스킬`이며, 충돌하면 프로젝트 헌법과 도메인 스킬의 안전장치가 우선한다.
 >
-> **검증 범위 · 취약성 · 격리 고지**
-> - 이 적응 스킬과 동반 패치·선택 검색 플러그인(`integrations/dsh/`)은 **순정 DeepSeek Harness `0.2.3-alpha.4` + `Qwen 3.8 Flash Next 120B (IQ3-XXS)` (로컬 릴레이 · 128K 컨텍스트 튜닝, Windows)** 조합에서만 실측 검증되었다.
-> - 모든 오픈웨이트 모델·양자화·설정·OS에서 동일한 동작을 장담할 수 없으며, `dsh` 업데이트나 외부 웹 페이지 구조 변경에 의해 언제든 깨질 수 있다.
-> - 이 스킬은 `.dsh/skills/`에 위치해 `dsh`만 읽으며, Claude Code·Google Antigravity·일반 git 환경에는 영향을 주지 않는다.
+> **검증 범위 · 품질 · 취약성 · 격리 고지**
+> - 이 적응 스킬은 아래 두 조합에서만 실측 검증되었다:
+>   1. **순정 DeepSeek Harness `0.2.3-alpha.4` + `Qwen 3.8 Flash Next 120B (IQ3-XXS)`** (로컬 릴레이 · 128K 컨텍스트 튜닝 · 동반 패치 `integrations/dsh/`, Windows)
+>   2. **Strata 앱(내장 `DSH 0.2.1-alpha.3`, `Manual` 모드) + `Qwen 4 35B A3B (GSQ-RCO-IQ2_S)`** (별도 패치 미주입 · `Ko Gate`/다국어 보정 LoRA 미적용 순정 상태, Windows)
+> - **동작이 확인되었다는 것이 출력·판단 품질을 보장하는 것은 아니다.** 하네스 절차·안전장치·도구가 돌아간다는 뜻일 뿐, 추론·작문 품질이나 누락·언어 혼입·영문 전환 없음을 보증하지 않는다.
+> - 모든 오픈웨이트 모델·양자화·설정·OS에서 동일한 동작을 장담할 수 없으며, `dsh`·Strata 업데이트나 외부 웹 페이지 구조 변경에 의해 언제든 깨질 수 있다. 다른 로컬 코딩 하네스를 배제하는 것이 아니라 실측 범위가 `dsh`·Strata 계열에 한정되어 있다는 뜻이다.
+> - 이 스킬은 `.dsh/skills/`에 위치해 `dsh` 계열만 읽으며, Claude Code·Google Antigravity·일반 git 환경에는 영향을 주지 않는다.
 
 ## 1. 절대 어기지 말 핵심 규칙 (Non-Negotiable)
 
@@ -62,6 +65,12 @@ description: "DeepSeek Harness(순정 dsh) 위에서 로컬 모델로 job_manage
 - **`--no-verify`로 훅을 우회하거나 `core.hooksPath`를 끄지 않는다.** `.githooks/` 파일도 수정하지 않는다.
 - `git commit`이 `sh.exe` 크래시(`Win32 error 5` / `-1073741502`)로 실패하면 `sh.exe`나 `.githooks`를 추가 디버깅하며 스텝을 낭비하지 말고, ① `check_records.py career` 오류 0건 확인 → ② `git add -f career/...` 스테이징(`originals/`·`for-agent/` 미포함 확인) → ③ `check_commit_msg.py` 통과 확인까지만 마친 뒤, **사용자가 외부 터미널에서 실행할 커밋 명령 한 줄(`git commit -F ...` 또는 `git commit -m "..."`)만 안내하고 마무리한다.**
 - **미커밋 누적 방지**: 새 세션 시작 시 `git status --short`에 이전 세션의 미커밋 `career/` 파일이 남아 있으면, 새 자료를 적재하기 전에 먼저 외부 터미널 커밋부터 권장한다(Windows 전용 제약이며, macOS/Linux `dsh`는 별도 실측 전).
+
+### 3.4 Strata 앱(내장 `dsh` 계열) 특이 사항
+- Strata 앱(및 동계열 포크)은 `integrations/dsh/` 패치를 따로 주입하지 않고 앱 설정 그대로 저장소 폴더를 열어 `.dsh/skills/`를 읽는다.
+- Strata `Manual` 모드는 Windows 제한 토큰(`workspace-write`) 대신 승인 카드 방식으로 동작하므로, §3.3의 `Win32 error 5` 제약 없이 앱 안에서 `.githooks` 커밋이 바로 동작한다.
+- Strata 호스트의 로컬 자동 기억(`strata-memory`)은 영문 답변 조건에 맞으면 같은 PC의 로컬 DB(`~/.strata/data/memory/cognitive.db`)에 요약이 저장될 수 있다(외부 전송은 아님).
+- 채팅 답변 자체에 간헐적 언어 혼입이나 영문 전환이 나올 수 있으나 기록 파일(`career/`)은 `check_records.py`(`script_mix.py`)와 §5 4번 절차로 점검·부분 수정한다.
 
 ## 4. 무맥락 리뷰(`career-fresh-review`) dsh 실행 규약
 
