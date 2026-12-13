@@ -95,8 +95,11 @@ NOISE = IGNORE_FILES
 
 
 def fingerprint(path):
+    h = hashlib.sha256()
     with open(path, 'rb') as f:
-        return hashlib.sha256(f.read()).hexdigest()
+        for block in iter(lambda: f.read(1 << 20), b''):  # 큰 파일도 메모리에 다 올리지 않는다
+            h.update(block)
+    return h.hexdigest()
 
 
 def is_ignored_original(rel_from_originals):
