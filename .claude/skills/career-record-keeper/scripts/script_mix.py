@@ -5,9 +5,14 @@ r"""기록 글에 다른 문자가 섞였는지 찾는다 (career-record-keeper 
 
 - 잡는 것: 한자·가나, 라틴 확장 문자(악센트 글자, 낱말째), 키릴 문자, U+FFFD,
   한글 바로 뒤에 붙은 영어 낱말(3글자 이상, 전부 소문자. 약어·브랜드 표기는 정상으로 본다).
-- 건너뛰는 것: 인라인 코드(`...`)와 URL 안, 원본 텍스트(career/raw/)에 그대로 있는 조각.
+- 건너뛰는 것: 인라인 코드(`...`)와 URL 안, 닫힌 코드 울타리(``` 또는 ~~~) 안,
+  원본 텍스트(career/raw/)에 그대로 있는 두 글자 이상 조각.
+- 깨진 글자는 원본 텍스트와 대조하지 않고 늘 낸다(원본 텍스트를 읽다 생긴 깨진 글자가 경고를 끄지 않게).
+  한 글자 조각도 원본 대조로 빼지 않는다(원본 어딘가에 같은 한자가 있다는 이유로 섞임이 빠지지 않게).
 - 잡지 못하는 것: 한글 안에서 깨진 낱말(미답답, 인쿼리). 에이전트가 다시 읽어 찾아야 한다.
-결과는 경고다. 원본에 정말 있는 한자 이름이나 외국어 고유명사를 막지 않기 위해서다.
+- 남는 빈틈: 원본 텍스트 어디에든 있는 여러 글자 조각(一个 등)은 빠진다.
+결과는 경고다. 원본(PDF 등)에 정말 있는 한자 이름, 외국어 고유명사, 한글에 붙은 정상 영어(도구는git)를
+막지 않기 위해서다. 원본에 같은 표기가 있는 조각은 고치지 않고 남긴 채 보고한다(SKILL.md §16 11번).
 """
 import re
 
@@ -19,8 +24,12 @@ FOREIGN = (
     ('깨진 글자', re.compile(r'\ufffd+')),
 )
 # 전부 소문자인 낱말만 잡는다: 광주IDC 같은 약어, 카카오Pay 같은 브랜드는 정상이다.
-HANGUL_LATIN = re.compile(r'(?<=[\uac00-\ud7a3])[a-z]{3,}(?![A-Za-z])')
-SKIP = re.compile(r'`[^`\n]*`|https?://\S+')
+HANGUL_LATIN = re.compile(r'(?<=[\uac00-\ud7a3])[a-z]{3,}(?![A-Za-z]|' + _EXT + r')')
+# URL은 ')'와 한글에서 멈춘다: [링크](https://ex.com)에서, https://ex.com의名义 처럼 뒤에 붙은 글까지 건너뛰지 않게.
+# 남는 빈틈: 괄호가 든 URL(위키백과 문서 이름 등)은 괄호 뒤 부분이 검사된다.
+SKIP = re.compile(r'`[^`\n]*`|https?://[^\s)<>가-힣]+')
+FENCE = re.compile(r'^\s*(`{3,}|~{3,})(.*)$')
+BROKEN = '깨진 글자'
 
 
 def _fragments(line):
@@ -37,31 +46,48 @@ def _fragments(line):
 
 
 def _closed_fences(lines):
-    """닫힌 코드 블록(``` 또는 ~~~)의 줄 번호 집합. 닫히지 않은 블록은 건너뛰지 않는다."""
-    skip, start, mark = set(), None, None
+    """닫힌 코드 블록(``` 또는 ~~~)의 줄 번호 집합. 닫히지 않은 블록은 건너뛰지 않는다.
+
+    닫는 줄은 여는 줄과 같은 문자가 여는 길이 이상 이어지고 뒤에 다른 글이 없어야 한다(CommonMark).
+    그래서 ````md 안의 ```는 닫는 줄이 아니고, ```py처럼 정보 문자열이 붙은 줄도 닫는 줄이 아니다.
+    ```x```처럼 한 줄 안에서 닫히는 백틱은 울타리를 열지 않는다.
+    """
+    skip, start, mark, width = set(), None, None, 0
     for n, line in enumerate(lines, 1):
-        head = line.lstrip()[:3]
-        if head in ('```', '~~~'):
-            if start is None:
-                start, mark = n, head
-            elif head == mark:
-                skip.update(range(start, n + 1))
-                start = mark = None
+        m = FENCE.match(line)
+        if not m:
+            continue
+        run, rest = m.group(1), m.group(2)
+        if start is None:
+            if run[0] == '`' and '`' in rest:
+                continue
+            start, mark, width = n, run[0], len(run)
+        elif run[0] == mark and len(run) >= width and not rest.strip():
+            skip.update(range(start, n + 1))
+            start = mark = None
     return skip
 
 
 def scan(text, allowed=''):
-    """글 한 편을 훑어 [(줄 번호, [(갈래, 조각), ...])]를 낸다. allowed에 그대로 있는 조각은 뺀다."""
+    """글 한 편을 훑어 [(줄 번호, [(갈래, 조각), ...])]를 낸다.
+
+    allowed(원본 텍스트)에 그대로 있는 두 글자 이상 조각은 뺀다. 깨진 글자와 한 글자 조각은 빼지 않는다.
+    """
     lines = text.split('\n')
     skip = _closed_fences(lines)
     out = []
     for n, line in enumerate(lines, 1):
         if n in skip:
             continue
-        frags = [(k, f) for k, f in _fragments(line) if not (allowed and f in allowed)]
+        frags = [(k, f) for k, f in _fragments(line) if not _from_raw(k, f, allowed)]
         if frags:
             out.append((n, frags))
     return out
+
+
+def _from_raw(kind, frag, allowed):
+    """원본 텍스트에 그대로 있어 섞임으로 보지 않을 조각인가."""
+    return bool(allowed) and kind != BROKEN and len(frag) >= 2 and frag in allowed
 
 
 def warnings(text_by_rel, allowed=''):

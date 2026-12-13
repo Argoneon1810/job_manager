@@ -507,8 +507,17 @@ def check_full(root, project):
     for a, _, fs in os.walk(raw_top):
         for n in sorted(fs):
             if n.endswith(('.md', '.txt', '.json', '.csv', '.tsv')):
-                with open(os.path.join(a, n), encoding='utf-8', errors='replace') as f:
-                    raw_parts.append(f.read())
+                p = os.path.join(a, n)
+                raw_rel = os.path.relpath(p, root).replace('\\', '/')
+                try:
+                    with open(p, encoding='utf-8', errors='replace') as f:
+                        part = f.read()
+                except OSError as e:  # 끊긴 링크·잠긴 파일 하나로 검사 전체를 멈추지 않는다
+                    warn.append(f'{raw_rel}: 원본 텍스트를 읽지 못함({e.__class__.__name__}): 섞임 검사의 원본 대조에서 뺌')
+                    continue
+                if chr(0xFFFD) in part:
+                    warn.append(f'{raw_rel}: 원본 텍스트에 깨진 글자(U+FFFD)가 있음(UTF-8이 아니거나 옮겨 적을 때 깨짐)')
+                raw_parts.append(part)
     raw_text = '\n'.join(raw_parts)
     mix_scope = {rel: (_submitted_header_slice(t)[0] if _is_submitted(rel) else t) for rel, t in text.items()}
     warn += script_mix.warnings(mix_scope, raw_text)

@@ -157,6 +157,30 @@ class T(unittest.TestCase):
     def test_original_gone(self):
         self.warn('원본이 사라짐', self.filed('가'))
 
+    def test_raw_with_broken_char_warns_and_does_not_hide_broken_chars(self):
+        broken = chr(0xFFFD)
+        e, w = self.run_on({'raw/a.md': f'원문 {broken}', 'me/b.md': f'깨짐 {broken}\n'})
+        self.assertEqual(e, '')
+        self.assertIn('raw/a.md: 원본 텍스트에 깨진 글자(U+FFFD)가 있음', w)
+        self.assertIn('me/b.md:1: 다른 문자가 섞임', w)
+
+    def test_unreadable_raw_does_not_stop_the_check(self):
+        real = open
+
+        def fake(path, *a, **k):
+            if str(path).replace('\\', '/').endswith('raw/bad.md'):
+                raise PermissionError('잠김')
+            return real(path, *a, **k)
+
+        cr.open = fake
+        try:
+            e, w = self.run_on({'raw/bad.md': '원문', 'me/b.md': '가상名义\n'})
+        finally:
+            del cr.open
+        self.assertEqual(e, '')
+        self.assertIn('raw/bad.md: 원본 텍스트를 읽지 못함(PermissionError)', w)
+        self.assertIn('me/b.md:1: 다른 문자가 섞임', w)
+
     def test_original_without_fingerprint(self):
         self.err('지문이 없음', {'sources/P-0001.md': P.replace('자리: 대화', '자리: originals/x.txt')})
 
