@@ -20,14 +20,12 @@ def sha(data):
 class CopyHandoffTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)  # 정리는 나중에 등록한 것부터: 시험 안에서 건 권한 원복이 먼저 돈다
         self.outside = os.path.join(self.tmp.name, 'drop')
         self.project = os.path.join(self.tmp.name, 'project')
         os.makedirs(self.outside)
         os.makedirs(os.path.join(self.project, 'originals'))
         os.makedirs(os.path.join(self.project, 'for-agent'))
-
-    def tearDown(self):
-        self.tmp.cleanup()
 
     def put(self, name, data, where=None):
         p = os.path.join(where or self.outside, name)
@@ -91,6 +89,7 @@ class CopyHandoffTest(unittest.TestCase):
     def test_mismatch_removes_only_the_new_copy(self):
         src = self.put('a.txt', b'a\n')
         os.chmod(src, 0o444)  # 읽기 전용 원본: copystat이 사본에도 옮긴다
+        self.addCleanup(os.chmod, src, 0o644)  # 단언이 실패해도 임시 폴더를 지울 수 있게
         real = ch.fingerprint
         calls = []
 
@@ -106,7 +105,138 @@ class CopyHandoffTest(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertFalse(os.path.exists(os.path.join(self.project, 'originals', 'a', 'a.txt')))
         self.assertTrue(os.path.exists(src))
-        os.chmod(src, 0o644)
+
+    def test_rejects_when_not_project_root(self):
+        src = self.put('a.txt', b'a\n')
+        career = os.path.join(self.project, 'career')
+        os.makedirs(career)
+        code, _ = ch.copy_in(src, 'originals/a', career)  # career/ 안에서 부른 경우
+        self.assertEqual(code, 2)
+        self.assertFalse(os.path.exists(os.path.join(career, 'originals')))
+
+    def test_unreadable_source_creates_nothing(self):
+        src = self.put('a.txt', b'a\n')
+        real = ch.fingerprint
+
+        def locked(path):
+            raise PermissionError('잠김')
+
+        ch.fingerprint = locked
+        try:
+            code, _ = ch.copy_in(src, 'originals/a', self.project)
+        finally:
+            ch.fingerprint = real
+        self.assertEqual(code, 4)
+        self.assertFalse(os.path.exists(os.path.join(self.project, 'originals', 'a')))
+
+    def patched(self, name, value):
+        """ch 모듈의 이름 하나를 시험 동안만 바꾼다(open처럼 원래 없던 이름이면 끝나고 지운다)."""
+        had = hasattr(ch, name) and name in vars(ch)
+        old = getattr(ch, name, None)
+        setattr(ch, name, value)
+        self.addCleanup(lambda: setattr(ch, name, old) if had else delattr(ch, name))
+
+    def test_source_open_failure_leaves_a_file_created_meanwhile(self):
+        # 원본 열기가 실패하는 사이 다른 프로세스가 같은 자리에 파일을 만들었다: 그 파일은 남의 것이다.
+        src = self.put('a.txt', b'a\n')
+        dest = os.path.join(self.project, 'originals', 'a', 'a.txt')
+
+        def fake_open(path, mode='r', *a, **k):
+            if path == src and 'b' in mode:
+                os.makedirs(os.path.dirname(dest), exist_ok=True)
+                with open(dest, 'wb') as f:
+                    f.write(b'theirs\n')
+                raise PermissionError('잠김')
+            return open(path, mode, *a, **k)
+
+        self.patched('open', fake_open)
+        code, lines = ch.copy_in(src, 'originals/a', self.project)
+        self.assertEqual(code, 4)
+        self.assertIn('건네받은 파일을 열지 못함', lines[0])
+        with open(dest, 'rb') as f:
+            self.assertEqual(f.read(), b'theirs\n')
+
+    def test_dest_create_failure_says_so_and_leaves_no_empty_folder(self):
+        src = self.put('a.txt', b'a\n')
+
+        def fake_open(path, mode='r', *a, **k):
+            if 'x' in mode:
+                raise PermissionError('막힘')
+            return open(path, mode, *a, **k)
+
+        self.patched('open', fake_open)
+        code, lines = ch.copy_in(src, 'originals/a', self.project)
+        self.assertEqual(code, 4)
+        self.assertIn('넣을 자리에 파일을 만들지 못함', lines[0])
+        self.assertFalse(os.path.exists(os.path.join(self.project, 'originals', 'a')))
+
+    def test_copy_left_behind_is_reported_as_5(self):
+        src = self.put('a.txt', b'a\n')
+        real = ch.fingerprint
+        calls = []
+
+        def second_fails(path):
+            calls.append(path)
+            if len(calls) == 2:
+                raise PermissionError('사본 잠김')
+            return real(path)
+
+        def cannot_remove(path):
+            raise PermissionError('못 지움')
+
+        self.patched('fingerprint', second_fails)
+        self.patched('_remove', cannot_remove)
+        code, lines = ch.copy_in(src, 'originals/a', self.project)
+        self.assertEqual(code, 5)
+        self.assertIn('검증되지 않은 사본이 남음', lines[0])
+        self.assertFalse(any(line.startswith('- `') for line in lines))
+
+    def test_copy_check_failure_removes_the_copy(self):
+        src = self.put('a.txt', b'a\n')
+        real = ch.fingerprint
+        calls = []
+
+        def second_fails(path):
+            calls.append(path)
+            if len(calls) == 2:
+                raise PermissionError('사본 잠김')
+            return real(path)
+
+        self.patched('fingerprint', second_fails)
+        code, _ = ch.copy_in(src, 'originals/a', self.project)
+        self.assertEqual(code, 1)
+        self.assertFalse(os.path.exists(os.path.join(self.project, 'originals', 'a', 'a.txt')))
+
+    def test_rejects_differently_cased_drop_folder(self):
+        src = self.put('a.txt', b'a\n')
+        self.assertEqual(ch.copy_in(src, 'Originals/a', self.project)[0], 2)
+
+    def test_folder_that_is_a_file_is_reported(self):
+        src = self.put('a.txt', b'a\n')
+        self.put('a', b'not a folder\n', os.path.join(self.project, 'originals'))
+        code, _ = ch.copy_in(src, 'originals/a', self.project)
+        self.assertEqual(code, 4)
+        with open(os.path.join(self.project, 'originals', 'a'), 'rb') as f:
+            self.assertEqual(f.read(), b'not a folder\n')
+
+    def test_file_created_meanwhile_is_left_alone(self):
+        src = self.put('a.txt', b'a\n')
+        dest = os.path.join(self.project, 'originals', 'a', 'a.txt')
+        real = os.makedirs
+
+        def racing(path, *a, **k):  # 폴더를 만든 직후 다른 프로세스가 같은 이름의 파일을 만든다
+            real(path, *a, **k)
+            with open(dest, 'wb') as f:
+                f.write(b'theirs\n')
+
+        ch.os.makedirs = racing
+        try:
+            code, _ = ch.copy_in(src, 'originals/a', self.project)
+        finally:
+            ch.os.makedirs = real
+        self.assertEqual(code, 3)
+        with open(dest, 'rb') as f:
+            self.assertEqual(f.read(), b'theirs\n')
 
 
 if __name__ == '__main__':
