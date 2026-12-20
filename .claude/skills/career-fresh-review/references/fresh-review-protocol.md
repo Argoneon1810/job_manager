@@ -155,7 +155,7 @@ URL을 열지 못하는 리뷰어가 있다. 맥락으로 넘길 웹 페이지�
 
 | 항목 | 내용 |
 |---|---|
-| 띄우는 도구 | 여럿·독립 리뷰는 `swarm(action="add", model=…, workspace="inherit")`가 기본이다: 중간 등급 `gemini-4-argon-medium`, 상위 추론 등급 `gemini-4-neon-medium` 또는 `gemini-4-carbon-medium`, 가벼운 등급 `gemini-4-hydrogen-medium`. 이 지시는 `swarm` 도구 스키마의 "읽은 스킬이 명시적으로 지시할 때" 예외에 해당한다. `invoke_subagent`의 모델 별칭이 현세대 상위 호환(`gemini-4-*`)보다 구세대(`3.1 Pro`/`3.8 Flash`/`3.5 Flash Lite`)만 노출하는 동안에는 티어 지정 일꾼을 `invoke_subagent`로 우회하지 않는다(향후 현세대 모델 지원으로 업데이트되면 제한 해제). 단, `research` 타입의 구조적 읽기 전용 샌드박스가 필요한 단건 빠른 검토만 `invoke_subagent(TypeName="research", Model="pro")`를 허용한다. 내부 Claude 풀은 전역 스킬 `orchestrator` §5.2.1이 있으면 그 조건을 따르고, 없으면 기본 내장 모델로 진행한다 |
+| 띄우는 도구 | 여럿·독립 리뷰는 `swarm(action="add", model=…, workspace="inherit")`가 기본이다: 중간·표준 등급 `gemini-4-neon-medium`, 상위 추론 등급 `gemini-4-neon-high` 또는 `gemini-4-carbon-medium`, 가벼운 등급 `gemini-helium-medium`. 이 지시는 `swarm` 도구 스키마의 "읽은 스킬이 명시적으로 지시할 때" 예외에 해당한다. 티어 지정 일꾼을 `invoke_subagent`의 구세대 별칭(`pro`/`flash`/`flash_lite`)으로 우회하지 않는다(현세대 모델을 직접 지정하는 경우는 예외). 단, `research` 타입의 구조적 읽기 전용 샌드박스가 필요한 단건 빠른 검토만 `invoke_subagent(TypeName="research", Model="pro")`를 허용한다. 내부 Claude 풀은 전역 스킬 `orchestrator` §5.2.1이 있으면 그 조건을 따르고, 없으면 기본 내장 모델로 진행한다 |
 | 읽기 전용 | `research` 서브에이전트는 구조적으로 읽기 전용이다. `swarm` 일꾼은 쓰기 도구를 가지므로 브리프에 §4 계약(특히 1번)과 꾸러미 경로만 넣는다 |
 | 중첩 | 된다. 중간 취합자를 쓸 수 있다 |
 | 격리 수준 | 대화 이력: 들어가지 않음(`swarm`에 `fork`를 주지 않는다). 지침 파일(AGENTS.md, GEMINI.md): 들어가는 것으로 보고된 적이 있다(EGM 이슈 #237). 빼는 설정이 있는지는 쓰는 하네스 판에서 확인하고, 확인하지 못했으면 들어간다고 보고 §3.4대로 한다 |
